@@ -35,6 +35,7 @@ from app.services.preview_data import (  # noqa: E402
     provision_preview_data_services,
 )
 from tests.docker_volumes import anonymous_volume_names, volume_exists  # noqa: E402
+from tests.redis_ready import wait_for_redis  # noqa: E402
 
 
 def _docker_available() -> bool:
@@ -161,6 +162,7 @@ def test_ensure_preview_redis_has_the_same_hardening_set_and_distinct_labels(
         assert issued["REDIS_URL"] == (
             f"redis://:{password}@forge-preview-redis-{build_id}:6379/0"
         )
+        wait_for_redis(container)
         assert "NOAUTH" in container.exec_run(["redis-cli", "PING"])[1].decode()
         assert "PONG" in container.exec_run(
             ["redis-cli", "-a", password, "--no-auth-warning", "PING"]

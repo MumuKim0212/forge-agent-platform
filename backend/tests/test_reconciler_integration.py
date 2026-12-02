@@ -51,6 +51,7 @@ from app.services.service_env_crypto import encrypt_service_env  # noqa: E402
 from app.services.status import BuildFailureReason, BuildStatus, ProjectStatus  # noqa: E402
 from tests.docker_cleanup import PlatformObjectTracker, remove_handles  # noqa: E402
 from tests.instance_scope import TEST_INSTANCE_ID  # noqa: E402
+from tests.redis_ready import wait_for_redis  # noqa: E402
 
 SLEEP_IMAGE = "forge-reconcile-test-sleep:latest"
 PROXY_IMAGE = "forge-llm-proxy:latest"
@@ -399,6 +400,7 @@ def _redis_networks(client, project_id) -> set[str]:
 def _pings(client, project_id, url) -> bool:
     password = service_data.redis_password_from_url(url)
     container = client.containers.get(service_data.redis_container_name(project_id))
+    wait_for_redis(container)  # the reconciler just (re)started it
     code, out = container.exec_run(["redis-cli", "ping"], environment={"REDISCLI_AUTH": password})
     return code == 0 and b"PONG" in out
 

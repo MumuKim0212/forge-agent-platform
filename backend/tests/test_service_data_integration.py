@@ -28,6 +28,7 @@ from app.services.service_data import (  # noqa: E402
     provision_project_postgres,
     redis_container_name,
 )
+from tests.redis_ready import wait_for_redis  # noqa: E402
 
 
 def _docker_available() -> bool:
@@ -500,7 +501,9 @@ def _password_in(redis_url: str) -> str:
 def _redis_cli(container, *args: str, password: str | None = None) -> str:
     """Runs `redis-cli` INSIDE the Redis container (the only place a Redis
     with no published port and no network is reachable) and returns what it
-    printed, stderr included."""
+    printed, stderr included. Waits for the server to accept connections
+    first: a just-started container may not have opened its socket yet."""
+    wait_for_redis(container)
     command = ["redis-cli"]
     if password is not None:
         command += ["-a", password, "--no-auth-warning"]
