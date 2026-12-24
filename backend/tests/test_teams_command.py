@@ -121,7 +121,10 @@ def test_create_writes_an_operator_audit_entry_with_no_user_actor(platform_db):
 
 def test_a_connection_error_prints_the_class_and_never_the_credential(monkeypatch, capsys):
     secret = "hunter2-SECRET"
-    engine = create_engine(f"postgresql+psycopg://forge:{secret}@127.0.0.1:1/forge")
+    # The limit is for Windows, where psycopg does not see the refusal and waits 130 seconds.
+    engine = create_engine(
+        f"postgresql+psycopg://forge:{secret}@127.0.0.1:1/forge", connect_args={"connect_timeout": 2}
+    )
     monkeypatch.setattr(app_db, "engine", engine)
     monkeypatch.setattr(app_db, "SessionLocal", sessionmaker(bind=engine))
     assert teams.main(["list"]) == 2
