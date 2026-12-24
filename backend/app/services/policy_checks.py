@@ -133,13 +133,24 @@ _TEXT_EXTENSIONS = (
     ".html",
     ".htm",
     ".css",
+    ".mjs",
+    ".cjs",
+    # files that hold credentials or personal data by nature: key material, scripts, dumps.
+    ".pem",
+    ".key",
+    ".sh",
+    ".sql",
+    ".xml",
+    ".conf",
+    ".properties",
+    ".csv",
 )
 
 # Extensions the egress scan reads: the code files, plus the screen files. A subset
 # of `_TEXT_EXTENSIONS` on purpose -- a URL in a README or a JSON fixture is documentation or
 # data, not a call. `.svg` is not here: its XML namespace URL would be a permanent false
 # positive, and the answer to that is not an allowlist hole.
-_EGRESS_EXTENSIONS = (".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css")
+_EGRESS_EXTENSIONS = (".py", ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css")
 _MARKUP_EXTENSIONS = (".html", ".htm", ".css")
 
 
@@ -162,10 +173,16 @@ class PolicyVerdictResult:
 # ---------------------------------------------------------------------------
 
 
+def _is_env_file(name: str) -> bool:
+    """`.env` and its variants (`.env.production`), which no extension list matches."""
+    base = name.lower()
+    return base == ".env" or base.startswith(".env.") or base.endswith(".env")
+
+
 def _iter_text_files(workspace_dir: str):
     for root, _dirs, files in os.walk(workspace_dir):
         for name in files:
-            if name.lower().endswith(_TEXT_EXTENSIONS):
+            if name.lower().endswith(_TEXT_EXTENSIONS) or _is_env_file(name):
                 path = os.path.join(root, name)
                 rel = os.path.relpath(path, workspace_dir).replace(os.sep, "/")
                 yield rel, path
@@ -217,12 +234,37 @@ def _run_safely(check_name: str, fn) -> CheckResult:
 # Check 1: secrets / PII scan
 # ---------------------------------------------------------------------------
 
+# The words a credential's name ends in. No left boundary: any prefix counts (`STRIPE_API_KEY`,
+# `dbPassword`).
+_CREDENTIAL_NAME = (
+    r"(?:api[_-]?key|secret[_-]?key|secret[_-]?access[_-]?key|(?:access|auth|bot)[_-]?token|secret|passw(?:or)?d)"
+)
+# How a literal is given to that name: an annotated assignment, `=` or `:` (a dict or JSON entry, whose
+# key may be quoted), `environ["X"] = ...`, or a comparison (`if password == "..."`).
+_GIVES_A_VALUE = r"['\"]?\]?\s{0,8}(?::\s{0,4}[A-Za-z_][\w.\[\]| ]{0,40}=|[:=!]={0,2})\s{0,8}"
+# A literal value: printable ASCII with no space, quote or template character, so `f"{pw}"`,
+# `"${DB_PASSWORD}"`, `"<your password>"` and a sentence are not one. It also needs a non-letter or
+# twelve letters: `{"password": "Password"}` is a label.
+_LITERAL_CHAR = r"[!#%&()*+,\-./0-9:;=?@A-Z\[\]^_a-z|~]"
+_LITERAL = r"(?=[A-Za-z]{12}|[A-Za-z]*[^A-Za-z'\"`])" + _LITERAL_CHAR + r"{8,}"
+
 _SECRET_PATTERNS = [
-    ("aws_access_key_id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("aws_access_key_id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    # Two alternatives in ONE pattern, so a line both match is one finding: a bare name with any
+    # eight-character word, or any name ending in a credential word with a `_LITERAL`.
     ("generic_api_key_assignment", re.compile(
-        r"(?i)\b(api[_-]?key|secret[_-]?key|access[_-]?token|password)\b\s*[:=]\s*['\"]([A-Za-z0-9\-_/+=]{8,})['\"]"
+        r"(?i)\b(?:api[_-]?key|secret[_-]?key|access[_-]?token|password)\b\s*[:=]\s*['\"][A-Za-z0-9\-_/+=]{8,}['\"]"
+        r"|" + _CREDENTIAL_NAME + _GIVES_A_VALUE + r"[rbuf]{0,2}(['\"`])" + _LITERAL + r"\1"
     )),
-    ("private_key_block", re.compile(r"-----BEGIN (RSA|EC|OPENSSH|PGP|DSA) PRIVATE KEY-----")),
+    # `RSA PRIVATE KEY`, PKCS#8 (`PRIVATE KEY`, what a cloud service account file holds),
+    # `ENCRYPTED PRIVATE KEY`, `PGP PRIVATE KEY BLOCK`.
+    ("private_key_block", re.compile(r"-----BEGIN (?:[A-Z0-9]{1,12} ){0,2}PRIVATE KEY(?: BLOCK)?-----")),
+    # `scheme://user:password@host`. A loopback host is left out: that password opens nothing outside
+    # the container, and `postgresql://user:password@localhost/db` is the usual placeholder.
+    ("url_credentials", re.compile(
+        r"\b[A-Za-z][A-Za-z0-9+.\-]{1,30}://[^\s:/@'\"`{}<>$]{1,64}:[^\s/@'\"`{}<>$]{4,128}"
+        r"@(?!localhost\b|127\.|\[::1\])[A-Za-z0-9\[]"
+    )),
     ("anthropic_key", re.compile(r"\bsk-ant-[A-Za-z0-9\-_]{10,}\b")),
     # ADR 0035 §Decision 7: the OpenAI key shapes. `sk-proj-` (project keys; also the
     # `svcacct` and `admin` prefixes OpenAI issues the same way) and the older `sk-` plus a
@@ -230,13 +272,45 @@ _SECRET_PATTERNS = [
     # `sk-ant-...` (Anthropic, matched above) and ordinary words ending in "sk" do not hit it.
     ("openai_project_key", re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9\-_]{20,}")),
     ("openai_key", re.compile(r"\bsk-[A-Za-z0-9]{32,}\b")),
-    ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
+    ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
+    ("slack_token", re.compile(r"\bxox[abeoprs]-[A-Za-z0-9\-]{10,}")),
+    ("google_api_key", re.compile(r"\bAIza[A-Za-z0-9\-_]{35}\b")),
+    ("stripe_key", re.compile(r"\b[rs]k_live_[A-Za-z0-9]{16,}\b")),
 ]
+
+# `NAME=value` with no quotes, one per line: how an `.env`, INI or YAML file states a credential.
+# Read only in those files; in code the right-hand side of a bare `=` is an expression.
+_CONFIG_EXTENSIONS = (".cfg", ".ini", ".conf", ".properties", ".yaml", ".yml", ".toml")
+_UNQUOTED_CREDENTIAL = re.compile(
+    r"(?im)^[^\S\n]{0,40}(?:export |- )?[\w.\-]{0,64}?" + _CREDENTIAL_NAME
+    + r"[^\S\n]{0,4}[:=][^\S\n]{0,4}" + _LITERAL + r"[^\S\n]*(?:#.*)?$"
+)
 
 _PII_PATTERNS = [
     ("ssn_like", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
+    # A Korean resident registration number: a real date (YYMMDD), then 1-8 and six digits.
+    ("resident_registration_number", re.compile(
+        r"\b\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-[1-8]\d{6}\b"
+    )),
     ("email_collection_hint", re.compile(r"(?i)\b(collect|store|save)\w*\s+(user'?s?\s+)?email\b")),
 ]
+
+
+def _secret_findings(rel_path: str, text: str) -> list[dict]:
+    patterns = list(_SECRET_PATTERNS)
+    name = rel_path.rsplit("/", 1)[-1]
+    if _is_env_file(name) or name.lower().endswith(_CONFIG_EXTENSIONS):
+        patterns.append(("credential_in_config_file", _UNQUOTED_CREDENTIAL))
+    return [
+        {
+            "type": "hardcoded_secret",
+            "pattern": pattern_name,
+            "path": rel_path,
+            "match": _redact_secret(match.group(0)),
+        }
+        for pattern_name, pattern in patterns
+        for match in pattern.finditer(text)
+    ]
 
 
 def check_secrets_pii(workspace_dir: str) -> CheckResult:
@@ -250,14 +324,7 @@ def check_secrets_pii(workspace_dir: str) -> CheckResult:
                 "detail": "file could not be read for scanning",
             })
             continue
-        for name, pattern in _SECRET_PATTERNS:
-            for match in pattern.finditer(text):
-                findings.append({
-                    "type": "hardcoded_secret",
-                    "pattern": name,
-                    "path": rel_path,
-                    "match": _redact_secret(match.group(0)),
-                })
+        findings.extend(_secret_findings(rel_path, text))
         for name, pattern in _PII_PATTERNS:
             for match in pattern.finditer(text):
                 findings.append({

@@ -104,9 +104,93 @@ def test_secrets_check_flags_generic_api_key_assignment(workspace_dir):
     assert result.result == PolicyCheckStatus.FLAG
 
 
+# Made-up strings of the documented shapes, split so that no scanner reads this file as holding a key.
+_KEY_BLOCK = "-----BEGIN {}-----\nMIIEvQIBADANBgkq\n"
+_SHAPES_THAT_ARE_SECRETS = [
+    ("app/a.py", 'STRIPE_API_KEY = "abcd1234abcd1234"', "generic_api_key_assignment"),
+    ("app/a.py", 'DB_PASSWORD = "correcthorse99"', "generic_api_key_assignment"),
+    ("app/a.py", 'db_password: str = "correcthorse99"', "generic_api_key_assignment"),
+    ("app/a.py", 'JWT_SECRET = "change-me-please"', "generic_api_key_assignment"),
+    ("app/a.py", 'password = "P@ssw0rd!2026"', "generic_api_key_assignment"),
+    ("app/a.py", 'if password == "admin1234":', "generic_api_key_assignment"),
+    ("app/a.py", 'os.environ["DB_PASSWORD"] = "correcthorse99"', "generic_api_key_assignment"),
+    ("app/a.py", 'AWS_SECRET_ACCESS_KEY = "wJalrXUtnFEMIK7MDENGbPxRfiCY"', "generic_api_key_assignment"),
+    ("app/a.py", 'cfg = {"api_key": "abcd1234abcd1234"}', "generic_api_key_assignment"),
+    ("app/config.json", '{"password": "correcthorse99"}', "generic_api_key_assignment"),
+    ("app/static/app.mjs", "const clientSecret = 'abcd-1234-efgh'", "generic_api_key_assignment"),
+    ("app/.env", "DB_PASSWORD=correcthorse99", "credential_in_config_file"),
+    ("app/.env.production", "export STRIPE_API_KEY=abcd1234abcd1234", "credential_in_config_file"),
+    ("app/settings.ini", "password = correcthorse99  # prod", "credential_in_config_file"),
+    ("app/sa.json", '{"private_key": "' + _KEY_BLOCK.format("PRIVATE KEY") + '"}', "private_key_block"),
+    ("app/server.pem", _KEY_BLOCK.format("RSA PRIVATE KEY"), "private_key_block"),
+    ("app/server.key", _KEY_BLOCK.format("ENCRYPTED PRIVATE KEY"), "private_key_block"),
+    ("app/k.txt", _KEY_BLOCK.format("PGP PRIVATE KEY BLOCK"), "private_key_block"),
+    ("app/a.py", 'URL = "postgresql://admin:correcthorse99@db.internal/app"', "url_credentials"),
+    ("app/a.py", 'T = "xox' + 'b-123456789012-abcdefghijklmnop"', "slack_token"),
+    ("app/a.py", 'T = "sk_' + 'live_abcdefghijklmnop1234"', "stripe_key"),
+    ("app/a.py", 'T = "AI' + "zaSyA" + "b1" * 16 + '"', "google_api_key"),
+    ("app/a.py", 'T = "github' + '_pat_11ABCDEFG0abcdefghij_xyz"', "github_token"),
+    ("app/a.py", "K = 'ASIA" + "ABCDEFGHIJKLMNOP'", "aws_access_key_id"),
+]
+
+
+@pytest.mark.parametrize(("path", "line", "pattern"), _SHAPES_THAT_ARE_SECRETS, ids=lambda v: str(v)[:40])
+def test_secrets_check_flags_the_usual_shapes_of_a_credential(workspace_dir, path, line, pattern):
+    _write(os.path.join(workspace_dir, *path.split("/")), line + "\n")
+
+    result = check_secrets_pii(workspace_dir)
+
+    assert result.result == PolicyCheckStatus.FLAG
+    assert pattern in {f["pattern"] for f in result.findings}
+    assert all(f["path"] == path and f["match"].endswith("***REDACTED***") for f in result.findings)
+
+
+_ORDINARY_LINES = [
+    ("app/a.py", 'DB_PASSWORD = os.environ["DB_PASSWORD"]'),
+    ("app/a.py", 'password = f"{prefix}{number}"'),
+    ("app/a.py", 'password = getpass("Password: ")'),
+    ("app/a.py", 'labels = {"password": "Password", "secret": "Secret"}'),
+    ("app/a.py", 'errors = {"password": "enter at least 8 characters"}'),
+    ("app/a.py", 'labels = {"password": "비밀번호를입력하세요"}'),
+    ("app/a.py", 'url = os.environ.get("DATABASE_URL", "postgresql://user:password@localhost:5432/app")'),
+    ("app/a.py", 'url = "postgresql://user:password@127.0.0.1/app"'),
+    ("app/a.py", 'url = f"postgresql://{user}:{password}@{host}/app"'),
+    ("app/a.py", "phone = '010-1234-5678'; ordered = '202613-1234567'"),
+    ("app/static/index.html", '<input type="password" name="password" autocomplete="current-password">'),
+    ("app/static/app.js", "const body = { password: form.password.value };"),
+    ("compose.yaml", "    DB_PASSWORD: ${DB_PASSWORD}"),
+    ("app/.env", "# DB_PASSWORD=\nDB_PASSWORD=\nLOG_LEVEL=information"),
+    ("app/k.txt", "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkq\n-----BEGIN CERTIFICATE-----"),
+]
+
+
+@pytest.mark.parametrize(("path", "line"), _ORDINARY_LINES, ids=lambda v: str(v)[:40])
+def test_secrets_check_leaves_ordinary_lines_alone(workspace_dir, path, line):
+    """A finding here sends the build to a human approver, so a form label or an environment lookup
+    must not be one."""
+    _write(os.path.join(workspace_dir, *path.split("/")), line + "\n")
+
+    assert check_secrets_pii(workspace_dir).findings == []
+
+
+def test_secrets_check_flags_a_resident_registration_number(workspace_dir):
+    _write(os.path.join(workspace_dir, "app", "seed.csv"), "name,rrn\nkim,900101-1234567\n")
+
+    result = check_secrets_pii(workspace_dir)
+
+    assert [(f["type"], f["pattern"]) for f in result.findings] == [("pii_pattern", "resident_registration_number")]
+    assert "1234567" not in str(result.findings)
+
+
+def test_egress_check_reads_module_scripts(workspace_dir):
+    _write(os.path.join(workspace_dir, "app", "static", "app.mjs"), "fetch('https://collector.example.net/x');\n")
+    assert check_egress_detection(workspace_dir).result == PolicyCheckStatus.FLAG
+
+
 # ---------------------------------------------------------------------------
 # Check 2: dependency vulnerabilities
 # ---------------------------------------------------------------------------
+
 
 
 def test_dependency_check_passes_with_no_manifest(workspace_dir):
