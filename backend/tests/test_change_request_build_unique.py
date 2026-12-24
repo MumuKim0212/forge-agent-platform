@@ -90,6 +90,8 @@ def _seed_file_db_at(db_file: Path, revision: str):
         conn.exec_driver_sql("ALTER TABLE builds ADD COLUMN preview_start_failure VARCHAR")
         conn.exec_driver_sql("ALTER TABLE builds ADD COLUMN repair_attempts INTEGER NOT NULL DEFAULT 0")
         conn.exec_driver_sql("ALTER TABLE builds ADD COLUMN repair_routes JSON")
+        for column in ("base_ref", "merged_ref"):
+            conn.exec_driver_sql(f"ALTER TABLE builds ADD COLUMN {column} VARCHAR")
         # `projects.kind` is NOT NULL, so a column added after the fact needs a default.
         conn.exec_driver_sql("ALTER TABLE projects ADD COLUMN kind VARCHAR NOT NULL DEFAULT 'normal'")
     session = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
