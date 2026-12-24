@@ -106,9 +106,10 @@ class PolicyRiskTier:
     HIGH = "high"
 
 
-# Directories never scanned (build/version-control plumbing, not agent-
-# authored application source).
-_SKIP_DIRS = {".git", "__pycache__", "node_modules", ".forge"}
+# No directory is skipped by name. The tree these checks read is the sanitised copy
+# (`harvest.sanitise_harvest`), and everything in it is published: committed, and copied into the
+# image from `app/`. What does not ship (`.git`, bytecode, the root `.forge`) was left out there,
+# so a list here could only name a folder whose code ships unread.
 
 # Scannable source/text extensions for the secrets/PII and egress checks.
 _TEXT_EXTENSIONS = (
@@ -162,8 +163,7 @@ class PolicyVerdictResult:
 
 
 def _iter_text_files(workspace_dir: str):
-    for root, dirs, files in os.walk(workspace_dir):
-        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
+    for root, _dirs, files in os.walk(workspace_dir):
         for name in files:
             if name.lower().endswith(_TEXT_EXTENSIONS):
                 path = os.path.join(root, name)
@@ -321,8 +321,7 @@ def _parse_package_json(text: str) -> dict[str, str]:
 
 def _find_manifests(workspace_dir: str) -> list[tuple[str, str]]:
     found = []
-    for root, dirs, files in os.walk(workspace_dir):
-        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
+    for root, _dirs, files in os.walk(workspace_dir):
         for name in files:
             if name in _MANIFEST_FILES:
                 path = os.path.join(root, name)
@@ -533,16 +532,6 @@ def check_resource_limits(workspace_dir: str) -> CheckResult:
 # ---------------------------------------------------------------------------
 
 
-def _relative_file_set(root_dir: str) -> set[str]:
-    files = set()
-    for root, dirs, names in os.walk(root_dir):
-        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
-        for name in names:
-            path = os.path.join(root, name)
-            files.add(os.path.relpath(path, root_dir).replace(os.sep, "/"))
-    return files
-
-
 def check_template_compliance(
     workspace_dir: str, *, template_skeleton_dir: str, protected_paths: list[str], agent_writable_prefix: str = "app/"
 ) -> CheckResult:
@@ -656,8 +645,7 @@ def _extract_balanced_call(text: str, open_paren_index: int) -> str:
 
 
 def _iter_python_files(workspace_dir: str):
-    for root, dirs, files in os.walk(workspace_dir):
-        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
+    for root, _dirs, files in os.walk(workspace_dir):
         for name in files:
             if name.endswith(".py"):
                 path = os.path.join(root, name)
