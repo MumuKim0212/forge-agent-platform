@@ -438,9 +438,11 @@ class Settings(BaseSettings):
     # default (dev 1, prod 2), operator-tunable via env var.
     build_concurrency: int | None = None
 
-    # max build duration
-    # (minutes) before the worker sweep fails a stale RUNNING build with
-    # TIMEOUT. Runtime-mode default (dev 20, prod 30), operator-tunable.
+    # max build duration (minutes), counted from the claim and shared by all
+    # attempts of a build (ADR 0047): each agent run gets what is left of it.
+    # The worker sweep also fails a RUNNING build older than this, which only
+    # a dead worker leaves behind. Runtime-mode default (dev 20, prod 30),
+    # operator-tunable.
     build_max_duration_minutes: int | None = None
 
     # How often (seconds) the worker polls for QUEUED builds and sweeps for

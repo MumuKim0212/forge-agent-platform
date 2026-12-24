@@ -21,8 +21,15 @@ import shutil
 
 import docker
 from docker.errors import BuildError, DockerException
+from requests.exceptions import RequestException
+from urllib3.exceptions import HTTPError
 
 logger = logging.getLogger("app.image_assembly")
+
+# How long the engine may say nothing during a build before it is given up on. docker-py waits for
+# ever here (`build` does not take the client's 60 seconds), and the caller is the only worker. Quiet
+# steps exist, installing the packages for one; ten minutes of silence is an engine that is stuck.
+BUILD_SILENCE_TIMEOUT_SECONDS = 600
 
 
 # ADR 0032 §Amendment 2026-10-17: the Docker-side twin of `.gitignore`. Docker leaves
@@ -76,11 +83,20 @@ def assemble_image(
     _neutralise_ignore_files(workspace_dir)
 
     try:
-        _, build_logs = client.images.build(path=workspace_dir, tag=tag, rm=True, forcerm=True, labels=labels)
+        _, build_logs = client.images.build(
+            path=workspace_dir,
+            tag=tag,
+            rm=True,
+            forcerm=True,
+            labels=labels,
+            timeout=BUILD_SILENCE_TIMEOUT_SECONDS,
+        )
         for chunk in build_logs:
             if "stream" in chunk:
                 logger.debug("image build [%s]: %s", tag, chunk["stream"].rstrip())
-    except (BuildError, DockerException) as exc:
+    except (BuildError, DockerException, RequestException, HTTPError) as exc:
+        # The last two are the connection's: it timed out or broke, before the answer began
+        # (`requests`) or while it was read (`urllib3`). Neither is a Docker error.
         raise ImageAssemblyError(f"image build failed for tag {tag!r}: {exc}") from exc
 
     return tag

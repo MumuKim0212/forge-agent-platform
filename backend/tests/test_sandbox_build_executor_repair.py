@@ -191,6 +191,7 @@ class RepairHarness:
                         "intent_text": adapter_input.intent_text,
                         "system_prompt": adapter_input.system_prompt,
                         "token": adapter_input.proxy_token,
+                        "timeout_seconds": adapter_input.timeout_seconds,
                         "workspace_dir": adapter_input.workspace_dir,
                         "files": _snapshot(adapter_input.workspace_dir),
                     }

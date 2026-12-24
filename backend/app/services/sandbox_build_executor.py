@@ -644,6 +644,7 @@ class SandboxBuildExecutor:
         unchanged, so a first attempt and a repair attempt run the same way). Returns the adapter's
         result (a failed one standing in for an exception) and the exception it raised, if any: the
         exception is held, not raised, see the comment at the call below."""
+        time_left = self._time_left(build)
         adapter_input = AgentAdapterInput(
             intent_text=intent_text,
             workspace_dir=workspace_dir,
@@ -660,6 +661,10 @@ class SandboxBuildExecutor:
             image=engine.image,
             network=network,
             build_id=build.id,
+            # What is left for the whole build, not a limit per attempt (ADR 0047 §Amendment
+            # 2026-12-24). Nothing else enforces it: the timeout sweep is a step of the loop that is
+            # busy with this build. At least a second, because 0 would read as "use the full limit".
+            timeout_seconds=None if time_left is None else max(int(time_left.total_seconds()), 1),
         )
 
         trace.agent_ran = True
@@ -1036,6 +1041,17 @@ class SandboxBuildExecutor:
             return None
 
     @staticmethod
+    def _time_left(build: Build) -> timedelta | None:
+        """What is left of the build's wall-clock: `BUILD_MAX_DURATION_MINUTES` from its claim, for all
+        its attempts together (ADR 0047 §Decision 2). None for a build with no `started_at`."""
+        started_at = build.started_at
+        if started_at is None:
+            return None
+        if started_at.tzinfo is None:
+            started_at = started_at.replace(tzinfo=timezone.utc)
+        return started_at + timedelta(minutes=settings.build_max_duration_minutes) - _utcnow()
+
+    @staticmethod
     def _repair_fits(
         build: Build,
         *,
@@ -1056,13 +1072,8 @@ class SandboxBuildExecutor:
             return False
         if settings.build_token_budget - tokens_used < max(token_deltas):
             return False
-        started_at = build.started_at
-        if started_at is None:
-            return False
-        if started_at.tzinfo is None:
-            started_at = started_at.replace(tzinfo=timezone.utc)
-        deadline = started_at + timedelta(minutes=settings.build_max_duration_minutes)
-        return deadline - _utcnow() >= max(durations)
+        time_left = SandboxBuildExecutor._time_left(build)
+        return time_left is not None and time_left >= max(durations)
 
     def _build_attempt(
         self,
