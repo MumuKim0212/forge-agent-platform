@@ -22,6 +22,7 @@ import docker  # noqa: E402
 from docker.errors import DockerException, ImageNotFound  # noqa: E402
 
 from app.services.proxy_container import ProxyContainer  # noqa: E402
+from tests.docker_support import READABLE_LOG  # noqa: E402
 
 PROXY_IMAGE = "forge-llm-proxy:latest"
 PYTHON_IMAGE = "python:3.11-slim"
@@ -147,6 +148,7 @@ def _from_the_sandbox(docker_client, network, proxy_url: str, token: str, cases:
         ["python", "-c", _CLIENT_SCRIPT, proxy_url, token, json.dumps(cases)],
         network=network.name,
         remove=True,
+        log_config=READABLE_LOG,
     )
     return json.loads(output.decode().strip().splitlines()[-1])
 

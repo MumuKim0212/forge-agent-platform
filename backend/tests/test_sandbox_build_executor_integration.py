@@ -40,6 +40,7 @@ from app.services.git_provider import PullRequestRef, RepoRef  # noqa: E402
 from app.services.sandbox_build_executor import SandboxBuildExecutor  # noqa: E402
 from app.services.sandbox_runner import SandboxRunner  # noqa: E402
 from app.services.status import BuildFailureReason, ProjectStatus  # noqa: E402
+from tests.docker_support import READABLE_LOG  # noqa: E402
 from tests.test_publish import LocalBareRepoProvider, _init_bare_repo  # noqa: E402
 
 PROXY_IMAGE = "forge-llm-proxy:latest"
@@ -755,7 +756,9 @@ def test_the_pushed_commit_and_the_image_are_the_agent_s_output(
 
         # (c3) the built image contains the marker.
         assert build.image_ref
-        output = docker_client.containers.run(build.image_ref, ["cat", "/app/agent_marker.txt"], remove=True)
+        output = docker_client.containers.run(
+            build.image_ref, ["cat", "/app/agent_marker.txt"], remove=True, log_config=READABLE_LOG
+        )
         assert output == b"AGENT-MARKER written by the stub engine\n"
 
         # (c4) the stub's hook never ran on the host.

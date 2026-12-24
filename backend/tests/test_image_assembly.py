@@ -18,6 +18,7 @@ from docker.errors import DockerException, ImageNotFound  # noqa: E402
 from app.services.image_assembly import ImageAssemblyError, assemble_image, build_tag_for  # noqa: E402
 from app.services.local_git_provider import LocalGitProvider  # noqa: E402
 from app.services.publish import publish_build  # noqa: E402
+from tests.docker_support import READABLE_LOG  # noqa: E402
 from tests.test_publish_ignore_rules import (  # noqa: E402,F401  (the fixture is used by name)
     EVERY_FILE,
     TREE,
@@ -84,7 +85,7 @@ def test_assemble_image_builds_from_pinned_dockerfile(tmp_path, docker_client):
         image = docker_client.images.get(tag)
         assert image is not None
 
-        output = docker_client.containers.run(tag, remove=True)
+        output = docker_client.containers.run(tag, remove=True, log_config=READABLE_LOG)
         assert b"pinned-image-ran" in output
         assert b"AGENT TAMPERED" not in output
     finally:

@@ -24,6 +24,8 @@ pytest.importorskip("docker")
 import docker  # noqa: E402
 from docker.errors import DockerException, ImageNotFound  # noqa: E402
 
+from tests.docker_support import READABLE_LOG  # noqa: E402
+
 IMAGE = "forge-agent-sandbox-openai:latest"
 RUNNER_SOURCE = Path(__file__).resolve().parent.parent / "app" / "agent_runner_openai.py"
 
@@ -97,6 +99,7 @@ def results() -> dict:
         remove=True,
         stdout=True,
         stderr=True,
+        log_config=READABLE_LOG,
     ).decode("utf-8", "replace")
     line = next(ln for ln in logs.splitlines() if ln.startswith("RESULT "))
     return json.loads(line[len("RESULT ") :])

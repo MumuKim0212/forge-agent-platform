@@ -37,6 +37,7 @@ from app.services.proxy_container import (  # noqa: E402
 )
 from app.services.sandbox_runner import SandboxRunConfig, SandboxRunner  # noqa: E402
 from app.services.status import BuildFailureReason  # noqa: E402
+from tests.docker_support import READABLE_LOG  # noqa: E402
 
 PROXY_IMAGE = "forge-llm-proxy:latest"
 
@@ -179,7 +180,11 @@ def _post_from_sandbox_side(docker_client, network, url: str, token: str) -> int
         "    print(e.code)\n"
     )
     output = docker_client.containers.run(
-        "python:3.11-slim", ["python", "-c", script], network=network.name, remove=True
+        "python:3.11-slim",
+        ["python", "-c", script],
+        network=network.name,
+        remove=True,
+        log_config=READABLE_LOG,
     )
     return int(output.decode().strip())
 
@@ -254,7 +259,11 @@ def _post_json_from_sandbox_side(
     import json
 
     output = docker_client.containers.run(
-        "python:3.11-slim", ["python", "-c", script], network=network.name, remove=True
+        "python:3.11-slim",
+        ["python", "-c", script],
+        network=network.name,
+        remove=True,
+        log_config=READABLE_LOG,
     )
     status, text = json.loads(output.decode().strip())
     return status, text
@@ -503,7 +512,11 @@ def test_the_admin_routes_are_not_served_to_the_sandbox_network_but_still_work_o
         )
 
         output = docker_client.containers.run(
-            "python:3.11-slim", ["python", "-c", script], network=sandbox_network.name, remove=True
+            "python:3.11-slim",
+            ["python", "-c", script],
+            network=sandbox_network.name,
+            remove=True,
+            log_config=READABLE_LOG,
         ).decode()
 
         assert "health-on-proxy-port 404" in output, output
@@ -527,7 +540,13 @@ def _raw_request_status_line(docker_client, network, host: str, port: int, reque
         ]
     )
     return (
-        docker_client.containers.run("python:3.11-slim", ["python", "-c", script], network=network.name, remove=True)
+        docker_client.containers.run(
+            "python:3.11-slim",
+            ["python", "-c", script],
+            network=network.name,
+            remove=True,
+            log_config=READABLE_LOG,
+        )
         .decode()
         .strip()
     )
