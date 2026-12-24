@@ -18,7 +18,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 from app.services.passwords import PASSWORD_MAX_BYTES, fits_hash_limit
-from app.schemas.types import UtcDateTime
+from app.schemas.types import RequestModel, UtcDateTime
 
 # Deliberately not `pydantic`'s `EmailStr` — that requires the
 # `email-validator` package, a new dependency for one "looks like an
@@ -66,7 +66,7 @@ def _password_fits_the_hash_limit(value: str) -> str:
 NewPassword = Annotated[str, Field(min_length=8), AfterValidator(_password_fits_the_hash_limit)]
 
 
-class SignupCreate(BaseModel):
+class SignupCreate(RequestModel):
     email: str = Field(max_length=EMAIL_MAX_CHARS)
     name: str = Field(min_length=1, max_length=NAME_MAX_CHARS)
     department: str = Field(min_length=1, max_length=DEPARTMENT_MAX_CHARS)
@@ -86,7 +86,7 @@ class SignupAck(BaseModel):
     detail: str
 
 
-class LocalLoginInput(BaseModel):
+class LocalLoginInput(RequestModel):
     email: str = Field(max_length=EMAIL_MAX_CHARS)
     password: str
 
@@ -96,20 +96,20 @@ class LocalLoginInput(BaseModel):
         return _validate_email_like(value)
 
 
-class ChangePasswordInput(BaseModel):
+class ChangePasswordInput(RequestModel):
     current_password: str
     new_password: NewPassword
 
 
-class AdminSetPasswordInput(BaseModel):
+class AdminSetPasswordInput(RequestModel):
     password: NewPassword
 
 
-class SignupApproveInput(BaseModel):
+class SignupApproveInput(RequestModel):
     role: str | None = None
 
 
-class SignupRejectInput(BaseModel):
+class SignupRejectInput(RequestModel):
     reason: str | None = None
 
 

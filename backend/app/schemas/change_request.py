@@ -1,7 +1,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.types import UtcDateTime
+from app.schemas.types import RequestModel, UtcDateTime
 
 
 # every accepted request is placed
@@ -13,7 +13,7 @@ from app.schemas.types import UtcDateTime
 NL_REQUEST_MAX_CHARS = 8000
 
 
-class ChangeRequestCreate(BaseModel):
+class ChangeRequestCreate(RequestModel):
     nl_request: str = Field(min_length=1, max_length=NL_REQUEST_MAX_CHARS)
 
 

@@ -42,6 +42,7 @@ from dataclasses import dataclass
 
 from app.services.sandbox_runner import SandboxRunConfig, SandboxRunner
 from app.services.status import BuildFailureReason
+from app.text import storable
 
 logger = logging.getLogger("app.agent_adapter")
 
@@ -247,7 +248,9 @@ class AgentAdapter:
         usage = result.get("usage")
         usage = usage if isinstance(usage, dict) else {}
         summary = result.get("summary")
-        summary = summary if isinstance(summary, str) else None
+        # Cleaned here, before it goes to two places that would refuse it: the build's row, and the
+        # git host in the pull request's text.
+        summary = storable(summary) if isinstance(summary, str) else None
         usage_tokens = _non_negative_int(usage.get("tokens"))
         usage_cost_usd = _non_negative_float(usage.get("cost_usd"))
 

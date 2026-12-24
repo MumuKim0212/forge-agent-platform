@@ -3,7 +3,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.schemas.build import ChangedCountsOut, ChangedFilesOut, RepairAttemptOut, SmokeChecksOut
 from app.schemas.policy import PolicyVerdictOut
-from app.schemas.types import UtcDateTime
+from app.schemas.types import RequestModel, UtcDateTime
 
 
 class ApprovalDecisionOut(BaseModel):
@@ -89,5 +89,5 @@ class ApprovalRequestSummaryOut(BaseModel):
     created_at: UtcDateTime
 
 
-class ApprovalDecisionInput(BaseModel):
+class ApprovalDecisionInput(RequestModel):
     comment: str | None = None

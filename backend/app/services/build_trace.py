@@ -43,6 +43,7 @@ from app.schemas.build_trace import (
     TraceThinkingOut,
 )
 from app.services.change_set import MAX_CHANGED_FILES, changed_paths
+from app.text import storable
 
 # Backend constants, not settings.
 BLOCK_MAX_CHARS = 8_000  # one content field (the proxy applies it first; re-applied here)
@@ -182,12 +183,13 @@ def _cut_bytes(text: str, limit: int) -> tuple[str, bool]:
 def bound_log(logs: str | None, *, token: str | None = None) -> tuple[str | None, bool]:
     """`(text, truncated)`: the TAIL of the sandbox's combined output, at most
     `LOG_TAIL_MAX_BYTES`, with the per-build proxy token replaced before the cut (it is
-    in the sandbox's environment, so a command that prints its env would show it). None
-    when the adapter returned no log. An agent claim -- never read by any decision, and
-    never part of `failure_detail`."""
+    in the sandbox's environment, so a command that prints its env would show it) and the
+    characters no database can keep replaced (`app/text.py`): one of them used to cost the
+    whole trace, the diff included. None when the adapter returned no log. An agent claim --
+    never read by any decision, and never part of `failure_detail`."""
     if logs is None:
         return None, False
-    text = logs.replace(token, TOKEN_MARKER) if token else logs
+    text = storable(logs.replace(token, TOKEN_MARKER) if token else logs)
     data = text.encode("utf-8")
     if len(data) <= LOG_TAIL_MAX_BYTES:
         return text, False

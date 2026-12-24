@@ -9,7 +9,7 @@ beyond `available`, which is the one fact the console may state about a key
 
 from pydantic import BaseModel
 
-from app.schemas.types import UtcDateTime
+from app.schemas.types import RequestModel, UtcDateTime
 
 
 class EngineStatusOut(BaseModel):
@@ -29,5 +29,5 @@ class EngineSelectionOut(BaseModel):
     set_at: UtcDateTime | None
 
 
-class EngineSelectionUpdate(BaseModel):
+class EngineSelectionUpdate(RequestModel):
     engine: str

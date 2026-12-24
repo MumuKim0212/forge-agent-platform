@@ -1,7 +1,7 @@
 
 from pydantic import BaseModel, ConfigDict
 
-from app.schemas.types import UtcDateTime
+from app.schemas.types import RequestModel, UtcDateTime
 
 
 class TeamOut(BaseModel):
@@ -24,7 +24,7 @@ class DevIdentityOut(BaseModel):
     name: str
 
 
-class UserRoleUpdate(BaseModel):
+class UserRoleUpdate(RequestModel):
     """Input for `PATCH /users/{id}/role`.
     The value is validated against `services/roles.ALL_ROLES`
     in the service, not by a Pydantic enum, so the role set has exactly one

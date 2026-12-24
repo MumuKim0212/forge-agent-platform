@@ -2,14 +2,14 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.change_request import NL_REQUEST_MAX_CHARS
-from app.schemas.types import UtcDateTime
+from app.schemas.types import RequestModel, UtcDateTime
 
 # see `NL_REQUEST_MAX_CHARS`. The name is shown in lists and audit rows, so it
 # gets a bound of its own; rejected, never truncated. Mirrored by the frontend.
 PROJECT_NAME_MAX_CHARS = 100
 
 
-class ProjectCreate(BaseModel):
+class ProjectCreate(RequestModel):
     name: str = Field(min_length=1, max_length=PROJECT_NAME_MAX_CHARS)
     template_id: str
     team_id: str
@@ -72,7 +72,7 @@ class ProjectDetailOut(ProjectOut):
     deploy_controls: DeployControlsOut | None = None
 
 
-class ProjectDeprovisionRequest(BaseModel):
+class ProjectDeprovisionRequest(RequestModel):
     """the confirmation-echo body for `POST /projects/{id}/
     deprovision`. `project_id` must equal the path's own project id
     (`_confirms_target_project` in `routers/projects.py`) -- there is no

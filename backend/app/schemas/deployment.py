@@ -1,7 +1,7 @@
 
 from pydantic import BaseModel, ConfigDict
 
-from app.schemas.types import UtcDateTime
+from app.schemas.types import RequestModel, UtcDateTime
 
 
 class DeploymentOut(BaseModel):
@@ -19,7 +19,7 @@ class DeploymentOut(BaseModel):
     ended_at: UtcDateTime | None
 
 
-class DeployConfirmInput(BaseModel):
+class DeployConfirmInput(RequestModel):
     # Explicit build id (not "whatever is latest right now") so the owner
     # confirms exactly the build they reviewed — a race with a newer build
     # finishing mid-confirm is rejected by the latest-successful check

@@ -9,7 +9,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict
 
-from app.schemas.types import UtcDateTime
+from app.schemas.types import RequestModel, UtcDateTime
 
 
 class MonthWindowOut(BaseModel):
@@ -64,7 +64,7 @@ class PlatformUsageOut(BaseModel):
     users_in_breach: list[str]
 
 
-class QuotaUpdate(BaseModel):
+class QuotaUpdate(RequestModel):
     """Input for the admin override endpoints. `null` **clears** the override
     back to the global default — which is not unlimited;
     `0.0` is a legal limit meaning "any spend is a breach". Only

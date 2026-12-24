@@ -114,7 +114,20 @@ def run_one_build(db: Session, build: Build, executor: BuildExecutor) -> Build:
         raise
 
     if result.ok:
-        return mark_succeeded(db, build, agent_summary=result.agent_summary)
+        try:
+            return mark_succeeded(db, build, agent_summary=result.agent_summary)
+        except Exception as exc:  # noqa: BLE001 - the row must not stay RUNNING with nobody working on it
+            db.rollback()  # first: until then the session answers nothing, not even `build.id`
+            logger.exception("build %s finished, but its result could not be saved", build.id)
+            return mark_failed(
+                db,
+                build,
+                reason=BuildFailureReason.INFRA_ERROR,
+                detail=(
+                    f"the build finished, but its result could not be saved ({type(exc).__name__}); "
+                    "see the worker log"
+                ),
+            )
     reason = result.reason or BuildFailureReason.AGENT_ERROR
     detail = (result.summary or "").strip() or (
         f"the build failed ({reason}); the executor gave no further detail"

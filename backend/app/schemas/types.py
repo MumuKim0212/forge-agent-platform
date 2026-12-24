@@ -1,4 +1,4 @@
-"""Shared annotated types for response schemas.
+"""What the API's schemas share: one annotated type and the base of the request bodies.
 
 ``UtcDateTime``: every timestamp the API serialises carries a UTC offset.
 SQLite drops tzinfo on reload, so a stored UTC value comes back naive; this
@@ -11,7 +11,21 @@ covered too). Every ``datetime`` field under ``app/schemas/`` must use it;
 from datetime import datetime, timezone
 from typing import Annotated
 
-from pydantic import AfterValidator, PlainSerializer
+from pydantic import AfterValidator, BaseModel, PlainSerializer, field_validator
+
+from app.text import storable
+
+
+class RequestModel(BaseModel):
+    """Base of every request body. A string no database can keep (`app/text.py`) is refused with a
+    422; it used to come back as a 500 out of the write."""
+
+    @field_validator("*")
+    @classmethod
+    def _can_be_stored(cls, value):
+        if isinstance(value, str) and storable(value) != value:
+            raise ValueError("must not contain a NUL character or half of a surrogate pair")
+        return value
 
 
 def to_utc(value: datetime) -> datetime:
