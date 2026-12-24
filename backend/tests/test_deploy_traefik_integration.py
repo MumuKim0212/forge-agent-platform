@@ -91,6 +91,7 @@ from app.services.traefik_traffic import (  # noqa: E402
     docker_exec_read,
     listens_beyond_loopback,
 )
+from tests.docker_support import READABLE_LOG  # noqa: E402
 from tests.test_deploy_service import FakeMergeProvider  # noqa: E402
 
 TRAEFIK_IMAGE = "traefik:v3.6"
@@ -741,6 +742,7 @@ def test_isolation_between_routed_services_and_platform(
             command=[probe.format(target=gateway_ip, port=backend_server_port)],
             extra_hosts={"host.docker.internal": "host-gateway"},
             remove=True,
+            log_config=READABLE_LOG,
         )
         assert b"CONNECTED" in control, (
             f"positive control failed: {gateway_ip}:{backend_server_port} is not "
@@ -856,10 +858,9 @@ def test_a_preview_request_through_traefik_does_not_advance_last_active(
 
         stale = _stale(db_session, project)
         host = f"preview--{project.id}.{settings.apps_base_domain}"
-        status, _ = _wait_for(
-            traefik_web_port, host, lambda r: r[0] == 200, path=f"/healthz?token={issued.token}"
-        )
-        assert status == 200
+        # As the opened page asks: with the cookie the link was exchanged for.
+        cookie = f"forge_preview={issued.token}"
+        assert _browse_until(200, traefik_web_port, host, "/healthz", cookie=cookie)[0] == 200
 
         # The test can reach its risk: Traefik really counted the preview, under a forge-preview name.
         assert 'service="forge-preview-' in _traefik_metrics_text(traefik_container)
