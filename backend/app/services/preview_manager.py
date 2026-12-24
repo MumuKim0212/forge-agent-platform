@@ -260,6 +260,10 @@ def traefik_preview_host(project_id: str) -> str:
     return f"preview--{project_id}.{settings.apps_base_domain}"
 
 
+def traefik_preview_base_url(project_id: str) -> str:
+    return f"{settings.service_url_scheme}://{traefik_preview_host(project_id)}"
+
+
 def traefik_preview_url(project_id: str, token: str) -> str:
     """the prod-shape preview URL, shown once Traefik
     routes directly to the preview instead of the dev-mode platform
@@ -267,7 +271,7 @@ def traefik_preview_url(project_id: str, token: str) -> str:
     default, same as every other URL Traefik terminates for an external
     caller (this is also the URL a plaintext install carries the signed
     preview token — the credential itself — inside)."""
-    return f"{settings.service_url_scheme}://{traefik_preview_host(project_id)}/?token={token}"
+    return f"{traefik_preview_base_url(project_id)}/?token={token}"
 
 
 def traefik_preview_labels(*, project_id: str, build_id: str, network_name: str) -> dict[str, str]:
@@ -278,7 +282,8 @@ def traefik_preview_labels(*, project_id: str, build_id: str, network_name: str)
     against `address` — it sends the original path+query in the
     `X-Forwarded-Uri` request header instead (verified empirically against
     real Traefik v3.6), which is exactly where `preview_auth` reads the
-    `token` query param from. The auth address itself only needs the build
+    `token` query param from, on the first request; the page's own requests
+    carry it in a cookie. The auth address itself only needs the build
     id (already fixed per-router here), so the existing
     `verify_preview_token` rules (expired/tampered/wrong-build/superseded)
     apply completely unchanged. `network_name` is the preview's OWN private
@@ -409,7 +414,7 @@ def _preview_base_url(project_id: str, build_id: str) -> str:
     (unlike the URL `start_preview` ultimately returns to the caller,
     which embeds the token issued after the container exists)."""
     if settings.traefik_enabled:
-        return f"{settings.service_url_scheme}://{traefik_preview_host(project_id)}"
+        return traefik_preview_base_url(project_id)
     return f"/api/projects/{project_id}/preview/{build_id}"
 
 

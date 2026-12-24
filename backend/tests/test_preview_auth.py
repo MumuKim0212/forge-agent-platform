@@ -61,29 +61,93 @@ def build_with_preview(db_session, project):
     return build, token
 
 
-def _auth(client, build_id: str, forwarded_uri: str | None):
-    headers = {}
+def _auth(client, build_id: str, forwarded_uri: str | None, *, cookie: str | None = None, method: str = "GET"):
+    """What Traefik's ForwardAuth sends: always a GET, the original request in `X-Forwarded-*`
+    and the browser's own headers, `Cookie` included."""
+    headers = {"X-Forwarded-Method": method}
     if forwarded_uri is not None:
         headers["X-Forwarded-Uri"] = forwarded_uri
-    return client.get(f"/api/internal/preview-auth/{build_id}", headers=headers)
+    if cookie is not None:
+        headers["Cookie"] = cookie
+    return client.get(f"/api/internal/preview-auth/{build_id}", headers=headers, follow_redirects=False)
 
 
-def test_valid_token_in_forwarded_uri_accepted(client, build_with_preview):
+def _opens(resp) -> bool:
+    """The link was accepted: the answer is the redirect that hands the token over as a cookie."""
+    return resp.status_code == 307 and "forge_preview=" in resp.headers.get("set-cookie", "")
+
+
+def test_opening_the_link_moves_the_token_from_the_address_into_a_cookie(client, build_with_preview):
     build, token = build_with_preview
-    resp = _auth(client, build.id, f"/some/path?token={token}")
+    resp = _auth(client, build.id, f"/some/path?page=2&token={token}&x=y")
+
+    assert resp.status_code == 307
+    # Absolute: Traefik would resolve a relative Location against the platform's own address.
+    assert resp.headers["location"] == f"http://{traefik_preview_host(build.project_id)}/some/path?page=2&x=y"
+    assert resp.headers["cache-control"] == "no-store"
+    # No Domain: the cookie belongs to this preview's host alone.
+    assert resp.headers["set-cookie"] == f"forge_preview={token}; HttpOnly; Path=/; SameSite=lax"
+
+
+def test_the_cookie_is_secure_and_host_prefixed_when_previews_are_served_over_https(
+    client, build_with_preview, monkeypatch
+):
+    monkeypatch.setattr(settings, "service_url_scheme", "https")
+    build, token = build_with_preview
+    resp = _auth(client, build.id, f"/?token={token}")
+
+    assert resp.headers["location"] == f"https://{traefik_preview_host(build.project_id)}/"
+    assert resp.headers["set-cookie"] == f"__Host-forge_preview={token}; HttpOnly; Path=/; SameSite=lax; Secure"
+    assert _auth(client, build.id, "/items", cookie=f"__Host-forge_preview={token}").status_code == 200
+    # A sibling host can set the unprefixed name for the parent domain, never the prefixed one.
+    assert _auth(client, build.id, "/items", cookie=f"forge_preview={token}").status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("method", "uri"),
+    [("GET", "/"), ("GET", "/items"), ("GET", "/items?value=x"), ("GET", "/static/app.css"), ("POST", "/items"),
+     ("DELETE", "/items/1")],
+)
+def test_the_requests_the_opened_page_makes_are_accepted_by_the_cookie(client, build_with_preview, method, uri):
+    """They carry no `?token=`, and every one of them used to be a 403."""
+    build, token = build_with_preview
+    resp = _auth(client, build.id, uri, cookie=f"theme=dark; forge_preview={token}", method=method)
     assert resp.status_code == 200
 
 
-def test_valid_token_with_other_query_params_accepted(client, build_with_preview):
+def test_the_apps_own_token_parameter_does_not_lock_the_viewer_out(client, build_with_preview):
     build, token = build_with_preview
-    resp = _auth(client, build.id, f"/?page=2&token={token}&x=y")
+    resp = _auth(client, build.id, "/reset?token=the-apps-own-value", cookie=f"forge_preview={token}")
     assert resp.status_code == 200
+
+
+def test_a_write_with_the_token_in_its_address_is_let_through_not_redirected(client, build_with_preview):
+    build, token = build_with_preview
+    assert _auth(client, build.id, f"/items?token={token}", method="POST").status_code == 200
+
+
+@pytest.mark.parametrize("path", ["//evil.example/x", "/\\evil.example", "/@evil.example/"])
+def test_the_redirect_never_leaves_the_previews_host(client, build_with_preview, path):
+    build, token = build_with_preview
+    resp = client.get(
+        f"/api/internal/preview-auth/{build.id}",
+        headers={"X-Forwarded-Uri": f"{path}?token={token}", "X-Forwarded-Host": "evil.example"},
+        follow_redirects=False,
+    )
+    assert resp.headers["location"] == f"http://{traefik_preview_host(build.project_id)}{path}"
+
+
+@pytest.mark.parametrize("uri", ["//[", "/%ff?token=%ff", "?", "/" + "?x=" + "a" * 20_000])
+def test_an_odd_address_without_a_credential_is_a_403_never_a_500(client, build_with_preview, uri):
+    build, _ = build_with_preview
+    assert _auth(client, build.id, uri).status_code == 403
 
 
 def test_missing_token_rejected(client, build_with_preview):
     build, _ = build_with_preview
     assert _auth(client, build.id, "/some/path").status_code == 403
     assert _auth(client, build.id, None).status_code == 403
+    assert _auth(client, build.id, "/some/path", cookie="forge_preview=").status_code == 403
 
 
 def test_tampered_token_rejected(client, build_with_preview):
@@ -105,6 +169,7 @@ def test_non_ascii_signature_rejected_as_403_not_a_500(client, build_with_previe
 def test_malformed_token_rejected(client, build_with_preview):
     build, _ = build_with_preview
     assert _auth(client, build.id, "/?token=not-a-token").status_code == 403
+    assert _auth(client, build.id, "/", cookie="forge_preview=not-a-token").status_code == 403
 
 
 def test_expired_token_rejected(client, db_session, project):
@@ -120,16 +185,19 @@ def test_expired_token_rejected(client, db_session, project):
     db_session.add(build)
     db_session.commit()
 
-    resp = _auth(client, build.id, f"/?token={token}")
-    assert resp.status_code == 403
+    for resp in (
+        _auth(client, build.id, f"/?token={token}"),
+        _auth(client, build.id, "/items", cookie=f"forge_preview={token}"),
+    ):
+        assert (resp.status_code, resp.json()["detail"]) == (403, "preview token expired")
 
 
 def test_wrong_build_token_rejected(client, db_session, build_with_preview, project):
     """A token signed for another build never verifies against this one."""
     build, _ = build_with_preview
     other_token, _ = issue_preview_token("some-other-build")
-    resp = _auth(client, build.id, f"/?token={other_token}")
-    assert resp.status_code == 403
+    assert _auth(client, build.id, f"/?token={other_token}").status_code == 403
+    assert _auth(client, build.id, "/items", cookie=f"forge_preview={other_token}").status_code == 403
 
 
 def test_superseded_token_rejected(client, db_session, build_with_preview):
@@ -141,7 +209,8 @@ def test_superseded_token_rejected(client, db_session, build_with_preview):
     db_session.commit()
 
     assert _auth(client, build.id, f"/?token={old_token}").status_code == 403
-    assert _auth(client, build.id, f"/?token={new_token}").status_code == 200
+    assert _auth(client, build.id, "/items", cookie=f"forge_preview={old_token}").status_code == 403
+    assert _opens(_auth(client, build.id, f"/?token={new_token}"))
 
 
 def test_unknown_build_rejected_with_no_detail_leak(client):
@@ -170,7 +239,7 @@ def test_endpoint_requires_no_identity_header(client, build_with_preview):
     # `client` sends no X-Forge-User-Id unless told to — this asserts the
     # endpoint doesn't 401 without one.
     resp = _auth(client, build.id, f"/?token={token}")
-    assert resp.status_code == 200
+    assert _opens(resp)
 
 
 # -- Traefik preview label generation (exercised without Docker; the rule:

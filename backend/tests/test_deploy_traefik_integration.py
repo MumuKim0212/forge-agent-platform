@@ -36,6 +36,7 @@ operator-provisioned Traefik on Linux must.
 
 from __future__ import annotations
 
+import http.client
 import logging
 import socket
 import tempfile
@@ -582,14 +583,39 @@ def test_route_follows_active_deployment_on_supersede_and_stop(
         _cleanup_deployments(manager, db_session)
 
 
+def _browse(traefik_web_port: int, host: str, path: str, *, cookie: str | None = None, method: str = "GET"):
+    """One request as a browser makes it, redirects not followed. Returns (status, headers, body)."""
+    connection = http.client.HTTPConnection("127.0.0.1", traefik_web_port, timeout=4)
+    try:
+        connection.request(method, path, headers={"Host": host, **({"Cookie": cookie} if cookie else {})})
+        resp = connection.getresponse()
+        return resp.status, resp.headers, resp.read()
+    except OSError as exc:
+        return None, {}, str(exc).encode()
+    finally:
+        connection.close()
+
+
+def _browse_until(expected: int, *args, **kwargs):
+    """Asks again until the answer has this status (the router and then the app need a moment)."""
+    for _ in range(40):
+        answer = _browse(*args, **kwargs)
+        if answer[0] == expected:
+            break
+        time.sleep(0.5)
+    return answer
+
+
+
 def test_preview_forward_auth_accept_and_reject_paths(
     docker_client, db_session, project, template_image, traefik_settings, traefik_web_port
 ):
     """Preview prod-shape routing end-to-end through the REAL verification
-    endpoint: valid signed token passes forward-auth and reaches the
+    endpoint: the link (token in the URL, which travels in X-Forwarded-Uri) is answered
+    by a redirect that hands the token over in a cookie, and Traefik gives that answer to
+    the browser as it is; with the cookie, every request of the opened page reaches the
     preview container; tampered/missing tokens are rejected 403 by the
-    platform endpoint via Traefik's ForwardAuth (token travels in
-    X-Forwarded-Uri); teardown removes the route."""
+    platform endpoint via Traefik's ForwardAuth; teardown removes the route."""
     preview_manager = PreviewManager(client=docker_client)
     build = _make_build(db_session, project, build_id="tk-preview-1", image_ref=template_image)
     try:
@@ -602,15 +628,23 @@ def test_preview_forward_auth_accept_and_reject_paths(
         host = f"preview--{project.id}.{settings.apps_base_domain}"
         assert host in issued.url  # prod-shape URL points at the Traefik host
 
-        # Valid token -> 200 from the real app inside the preview container.
-        status, body = _wait_for(
-            traefik_web_port,
-            host,
-            lambda r: r[0] == 200,
-            path=f"/healthz?token={issued.token}",
-        )
+        # The link -> the same page without the token, and the cookie, set for this host only.
+        status, headers, _ = _browse_until(307, traefik_web_port, host, f"/?token={issued.token}")
+        assert status == 307
+        assert headers["Location"] == f"http://{host}/"
+        assert headers["Set-Cookie"] == f"forge_preview={issued.token}; HttpOnly; Path=/; SameSite=lax"
+
+        # With the cookie, the page and then what the page asks for, from the real app in the
+        # preview container (a request without `?token=` used to be a 403).
+        cookie = f"forge_preview={issued.token}"
+        status, headers, _ = _browse_until(200, traefik_web_port, host, "/", cookie=cookie)
+        assert (status, headers.get_content_type()) == (200, "text/html")
+        status, _, body = _browse(traefik_web_port, host, "/healthz", cookie=cookie)
         assert status == 200
         assert b"ok" in body
+        # A write reaches the app too: 405 is its own answer to a POST here, not a 403.
+        assert _browse(traefik_web_port, host, "/healthz", cookie=cookie, method="POST")[0] == 405
+
 
         # Tampered token -> 403 from the forward-auth endpoint; the
         # container's healthz body never comes through.

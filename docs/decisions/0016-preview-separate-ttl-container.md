@@ -44,3 +44,17 @@ What this ADR never considered is the preview **acting as its viewer**. On the p
 - unsafe cross-site and same-site requests are refused.
 
 The watch-out above ("preview containers are still L3") applies to the viewer's browser as well as to the host.
+
+## Amendment 2026-12-24: behind Traefik the link is exchanged for a cookie
+
+The access bullet speaks of a signed preview URL. In the Traefik shape the forward-auth endpoint read the token from the URL of **every** request, but only the link a person opens carries it. The page's own requests (`fetch("items")`, a stylesheet, a link to another screen) do not, so a preview showed its first page and answered 403 to everything the page then did.
+
+**Decision.** Opening the link (a `GET` with a valid `?token=`) is answered with a `307` to the same address without the token, and a cookie that holds the token. From then on the endpoint accepts the cookie. Traefik's ForwardAuth hands a non-2xx answer to the browser as it is, `Location` and `Set-Cookie` included.
+
+- **The posture is unchanged.** The credential is the same signed token with the same checks (signature, expiry, build, superseded). Whoever holds the link can view the preview until it expires.
+- **The cookie** belongs to the preview's host alone (no `Domain`), is `HttpOnly` and `SameSite=Lax` (the link is opened from the platform's page, so `Strict` would withhold it), and where `SERVICE_URL_SCHEME=https` it is `Secure` with the `__Host-` prefix, so a generated service on a sibling host cannot plant one.
+- **The redirect target** is built from configuration, never from a forwarded host.
+- **What the preview container sees.** Traefik passes the cookie on, as it passed `?token=` before. It opens nothing but that preview.
+- **A request without cookies** (a script) still works with the token in the URL for a write; a `GET` gets the redirect and has to keep the cookie.
+
+The dev proxy path is unchanged: it has no cookie and carries the token in a path segment (ADR 0028).
