@@ -873,6 +873,9 @@ def create_app(
                     content=body,
                 )
             except httpx.HTTPError as exc:
+                # The provider may bill a call that broke off after it was sent, and nothing
+                # here can learn how much. It adds nothing to the recorded cost and the token
+                # stays usable, by decision (ADR 0014 §Amendment 2026-12-25).
                 logger.warning("llm proxy: upstream unreachable: %s", exc)
                 return Response(status_code=502, content="ENGINE_UNREACHABLE")
             except BaseException as exc:
@@ -891,7 +894,7 @@ def create_app(
                 # transport while the body was being read released the slot with the spend
                 # unrecorded and the token still usable. Enumerating exception types is the
                 # failure this replaces, so this is the boundary: nothing leaves the forward
-                # except a measured response, an `httpx.HTTPError` (the open PLAN decision), or
+                # except a measured response, an `httpx.HTTPError` (the branch above), or
                 # a token that is unmetered. What it cannot tell apart is a failure BEFORE the
                 # first byte left (building the request) from one after; both mark, which is the
                 # fail-closed side. Always re-raised, as before.

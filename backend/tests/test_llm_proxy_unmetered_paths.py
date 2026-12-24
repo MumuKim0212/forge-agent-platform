@@ -164,7 +164,7 @@ async def _answer(body: bytes) -> httpx.Response:
 
 
 # =============================================================================================
-# What is deliberately NOT marked (the open PLAN decision, and the baseline)
+# What is deliberately NOT marked (ADR 0014 §Amendment 2026-12-25, and the baseline)
 # =============================================================================================
 
 _TRANSPORT_ERRORS = [
@@ -178,17 +178,17 @@ _TRANSPORT_ERRORS = [
 @pytest.mark.parametrize("kit", KITS)
 @pytest.mark.parametrize("error", _TRANSPORT_ERRORS, ids=lambda e: type(e).__name__)
 def test_an_httpx_transport_error_still_answers_502_and_does_not_mark_the_token(kit, error):
-    """PINS TODAY'S BEHAVIOUR of the one family that was not changed, not a verdict on it. A
-    transport error after the request left (a read timeout the provider may still bill) is the open
-    PLAN decision ("a transport error after the request was sent is unrecorded spend"): marking
-    every network blip would fail builds, and the cost of leaving it is a possible under-count.
-    When that decision is made, this test is the one that changes."""
+    """The one family that is not marked, by decision (ADR 0014 §Amendment 2026-12-25). A transport
+    error after the request left (a read timeout the provider may still bill) adds nothing to the
+    recorded usage and the build goes on: marking every network blip would fail builds, and the
+    accepted cost is a possible under-count."""
     one, two, calls, usage = _two_calls(kit, _raising(error))
 
     assert (one.status_code, one.text) == (502, "ENGINE_UNREACHABLE")
     assert usage.unmetered is False and usage.unmetered_reason is None
     assert two.status_code == 200  # the next request is forwarded as before
     assert calls == 2
+    assert usage.tokens == 15  # the second call alone; the one that broke off counts as 0
 
 
 @pytest.mark.parametrize("kit", KITS)
