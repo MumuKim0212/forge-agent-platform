@@ -149,7 +149,7 @@ This creates `backend/.venv` from `backend/constraints.txt`, builds `frontend/di
 
 ## 3. The service Postgres
 
-The shared instance every generated service's database lives on. It must be a container **on this same Docker daemon** (the platform attaches it to per-service networks), published on loopback only, with a `CREATEDB CREATEROLE` role that is not a superuser (ADR 0023 §Amendment 5, 6). Size `max_connections` as `SERVICE_DATA_EXPECTED_SERVICES x SERVICE_DATA_CONNECTIONS_PER_SERVICE + 20` (100 x 5 + 20 = 520 by default).
+The shared instance every generated service's database lives on. It must be a container **on this same Docker daemon** (the platform attaches it to per-service networks), published on loopback only, with a `CREATEDB CREATEROLE` role that is not a superuser (ADR 0023 §Amendment 5, 6). Size `max_connections` as `SERVICE_DATA_EXPECTED_SERVICES x SERVICE_DATA_CONNECTIONS_PER_SERVICE + 20` (100 x 5 + 20 = 520 by default). One service or preview can hold at most `SERVICE_DATA_CONNECTION_LIMIT` of them (40 by default; `backend/.env.example` says how low it can go).
 
 ```bash
 SERVICE_PG_BOOTSTRAP_PASSWORD="$(openssl rand -hex 24)"

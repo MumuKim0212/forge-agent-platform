@@ -65,11 +65,13 @@ from __future__ import annotations
 
 import logging
 import secrets as _secrets
+from collections.abc import Iterable
 from urllib.parse import urlsplit
 
 from docker.errors import DockerException, NotFound
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.services.platform_labels import Role, platform_labels
@@ -171,6 +173,25 @@ def _qi(identifier: str) -> str:
 
 def _ql(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _connection_limit() -> int:
+    """`CONNECTION LIMIT` for every role handed to generated code. Postgres spells "no limit" -1; a
+    0 there would refuse every connection, so the setting's 0 (no limit) is translated."""
+    return settings.service_data_connection_limit or -1
+
+
+def role_attributes(password: str) -> str:
+    """What every login role handed to generated code is created with: a service's, a second one
+    (`issue_role`) and a preview's (`preview_data.py`). One spelling, so none of the three can be
+    given more than the others.
+
+    ADR 0023 §Amendment 14: the connection limit is on the ROLE. A database has one too, but the
+    service's role owns its database and could lift that one itself."""
+    return (
+        f"LOGIN PASSWORD {_ql(password)} NOCREATEDB NOCREATEROLE NOSUPERUSER "
+        f"CONNECTION LIMIT {_connection_limit()}"
+    )
 
 
 # -- admin connection -----------------------------------------------------
@@ -349,14 +370,14 @@ def provision_project_postgres(project_id: str) -> str:
                 if role_exists:
                     # (i4) retry-converge case: an earlier attempt created
                     # the role and then failed before CREATE DATABASE.
-                    conn.execute(text(f"ALTER ROLE {_qi(name)} WITH PASSWORD {_ql(password)}"))
-                else:
                     conn.execute(
                         text(
-                            f"CREATE ROLE {_qi(name)} WITH LOGIN PASSWORD {_ql(password)} "
-                            "NOCREATEDB NOCREATEROLE NOSUPERUSER"
+                            f"ALTER ROLE {_qi(name)} WITH PASSWORD {_ql(password)} "
+                            f"CONNECTION LIMIT {_connection_limit()}"
                         )
                     )
+                else:
+                    conn.execute(text(f"CREATE ROLE {_qi(name)} WITH {role_attributes(password)}"))
 
                 if admin_username:
                     # (i2) — see docstring above: required for a CREATEROLE
@@ -430,12 +451,7 @@ def issue_role(project_id: str, *, role_name: str) -> str:
                         "issue_role only adds a credential to an ALREADY-provisioned "
                         "database (provision_project_postgres creates the first one)."
                     )
-                conn.execute(
-                    text(
-                        f"CREATE ROLE {_qi(role_name)} WITH LOGIN PASSWORD {_ql(password)} "
-                        "NOCREATEDB NOCREATEROLE NOSUPERUSER"
-                    )
-                )
+                conn.execute(text(f"CREATE ROLE {_qi(role_name)} WITH {role_attributes(password)}"))
                 conn.execute(text(f"GRANT CONNECT ON DATABASE {_qi(database)} TO {_qi(role_name)}"))
         finally:
             engine.dispose()
@@ -469,6 +485,49 @@ def issue_role(project_id: str, *, role_name: str) -> str:
         ) from exc
 
     return _database_url(role=role_name, password=password, database=database)
+
+
+def apply_connection_limits(project_ids: Iterable[str]) -> list[str]:
+    """ADR 0023 §Amendment 14: gives the service roles of these projects today's connection limit
+    where they carry another one, and returns the names of those it changed. For the roles created
+    before there was a limit, and for a changed setting: a provisioned service is never provisioned
+    again, so nothing else would reach them.
+
+    Names come from the platform's own projects, never from a pattern over `pg_roles`: the instance
+    may hold roles this installation did not create. It touches one attribute and no data, and a
+    connection that is already open stays open -- Postgres checks the limit when one is made. A role
+    that cannot be changed (another admin created it, say) is logged and does not keep the rest
+    from it."""
+    names = [_project_identifier(project_id) for project_id in project_ids]
+    if not names:
+        return []
+    limit = _connection_limit()
+    url = _admin_url()
+    engine = create_engine(url, connect_args=_connect_args(url)).execution_options(
+        isolation_level="AUTOCOMMIT"
+    )
+    try:
+        with engine.connect() as conn:
+            other = list(
+                conn.scalars(
+                    text(
+                        "SELECT rolname FROM pg_roles "
+                        "WHERE rolname = ANY(:names) AND rolconnlimit <> :limit ORDER BY rolname"
+                    ),
+                    {"names": names, "limit": limit},
+                )
+            )
+            changed = []
+            for name in other:
+                try:
+                    conn.execute(text(f"ALTER ROLE {_qi(name)} CONNECTION LIMIT {limit}"))
+                except SQLAlchemyError as exc:
+                    logger.warning("role %s keeps its connection limit: %s", name, exc)
+                else:
+                    changed.append(name)
+            return changed
+    finally:
+        engine.dispose()
 
 
 # -- Redis provisioning -----------------------------------------------------

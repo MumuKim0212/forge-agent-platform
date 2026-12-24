@@ -149,7 +149,7 @@ deploy/linux/build.sh --skip-migrate
 
 ## 3. 서비스 Postgres
 
-생성된 모든 서비스의 데이터베이스가 올라가는 공유 인스턴스입니다. 반드시 **이 Docker 데몬 위의** 컨테이너여야 하고(플랫폼이 서비스별 네트워크에 연결합니다), loopback에만 publish하며, superuser가 아닌 `CREATEDB CREATEROLE` 롤을 가져야 합니다(ADR 0023 §Amendment 5, 6). `max_connections`는 `SERVICE_DATA_EXPECTED_SERVICES x SERVICE_DATA_CONNECTIONS_PER_SERVICE + 20`으로 잡으십시오(기본값으로 100 x 5 + 20 = 520).
+생성된 모든 서비스의 데이터베이스가 올라가는 공유 인스턴스입니다. 반드시 **이 Docker 데몬 위의** 컨테이너여야 하고(플랫폼이 서비스별 네트워크에 연결합니다), loopback에만 publish하며, superuser가 아닌 `CREATEDB CREATEROLE` 롤을 가져야 합니다(ADR 0023 §Amendment 5, 6). `max_connections`는 `SERVICE_DATA_EXPECTED_SERVICES x SERVICE_DATA_CONNECTIONS_PER_SERVICE + 20`으로 잡으십시오(기본값으로 100 x 5 + 20 = 520). 서비스나 프리뷰 하나는 그중 최대 `SERVICE_DATA_CONNECTION_LIMIT`개까지만 가질 수 있습니다(기본값 40, 얼마나 낮출 수 있는지는 `backend/.env.example` 참고).
 
 ```bash
 SERVICE_PG_BOOTSTRAP_PASSWORD="$(openssl rand -hex 24)"

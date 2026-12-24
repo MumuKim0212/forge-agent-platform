@@ -221,3 +221,12 @@ A code review (2026-10-16) found that the decision's "on that project's deployme
 `pg_dump` first takes a shared lock on every table and waits for it. A service that holds one of its own tables in an open transaction decided for how long, and the backup sweep runs inline in the one worker (ADR 0038), so every build, deployment and rollback waited with it (measured: until the lock was released).
 
 **Decision.** A dump waits 30 seconds for a lock (`--lock-wait-timeout`) and runs at most `SERVICE_DATA_BACKUP_TIMEOUT_MINUTES` in all (default 30, 0 = no limit). `timeout` applies the second one inside the Postgres container, because Docker cannot stop an exec and a limit on the platform's side would leave `pg_dump` there with its locks. A dump that reaches a limit is a failed backup like any other: no file, one audit row, retried with the existing backoff.
+
+## Amendment 2026-12-24 — 14. One role, a bounded number of connections
+
+§Consequences names the pool of every service against `max_connections` as something to size for, and §Amendment 10 sized it. Nothing enforced a share: one preview's role, running code nobody had reviewed yet, took 57 of an instance's 60 connections, after which the deployed services and the platform's own admin connection were refused (measured).
+
+**Decision.** Every login role handed to generated code — a service's, a second credential, a preview's — carries `CONNECTION LIMIT`, set by `SERVICE_DATA_CONNECTION_LIMIT` (default 40, 0 = no limit).
+- The limit is on the role, not on the database: a service's role owns its database and may change that one itself.
+- 40 is above what the template needs, not a share of `max_connections`: its engine opens at most 15, a deployment runs two containers on one role, and a migration runs before the second one starts, so 31. It bounds one role. It does not promise that all of them at their limit fit: at the default sizing that takes 13.
+- The roles that already exist get it when the worker starts, because a provisioned service is never provisioned again. The same pass applies a changed setting. It changes that one attribute, only on the roles of this installation's own projects, and a failure stops nothing.

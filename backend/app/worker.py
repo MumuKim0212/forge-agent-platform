@@ -35,8 +35,9 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.models.build import Build
+from app.models.project import Project
 from app.schema_check import assert_schema_at_head
-from app.services import project_lifecycle
+from app.services import project_lifecycle, service_data
 from app.services.audit import write_audit_log
 from app.services.build_executor import BuildExecutor, PlaceholderBuildExecutor
 from app.models.deployment import Deployment, DeploymentFailureReason, DeploymentStatus
@@ -1137,6 +1138,35 @@ def _recover_at_start(reconciler: Reconciler, reconcile_state: dict, lease: Work
         db.close()
 
 
+def _apply_connection_limits_at_start() -> None:
+    """ADR 0023 §Amendment 14: today's connection limit for the service roles that carry another one
+    (`service_data.apply_connection_limits`). Once per start is enough: a new role is created with
+    it, and the setting is read at start only. A failure is logged and stops nothing -- the limit
+    protects the other services, and no build or deployment needs it."""
+    if not settings.service_postgres_configured:
+        return
+    try:
+        db = SessionLocal()
+        try:
+            project_ids = list(db.scalars(select(Project.id)))
+        finally:
+            db.close()
+        changed = service_data.apply_connection_limits(project_ids)
+    except Exception:  # noqa: BLE001 - see docstring
+        logger.exception(
+            "worker start: could not apply SERVICE_DATA_CONNECTION_LIMIT to the existing service "
+            "roles; the next start tries again"
+        )
+        return
+    if changed:
+        logger.info(
+            "worker start: %d service role(s) now hold at most %s connections: %s",
+            len(changed),
+            settings.service_data_connection_limit or "any number of",
+            ", ".join(changed),
+        )
+
+
 def _select_executor() -> BuildExecutor:
     """sandbox-backed executor only when explicitly opted in via
     `USE_SANDBOX_EXECUTOR=true` *and* at least one engine's real key is
@@ -1331,6 +1361,7 @@ def _serve(lease: WorkerLease) -> None:
     try:
         # Before anything is claimed: fail what the previous process left in flight, then reap.
         _recover_at_start(reconciler, reconcile_state, lease)
+        _apply_connection_limits_at_start()
         # after the reap (so it never sees what the reconciler is about to remove) and
         # before the first claim; it then watches through every build the loop runs.
         preview_disk_watch = _start_preview_disk_watch(executor)

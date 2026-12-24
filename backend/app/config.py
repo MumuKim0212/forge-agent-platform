@@ -953,6 +953,11 @@ class Settings(BaseSettings):
     # the admin console's read-only configuration view shows both.
     service_data_expected_services: int = 100
     service_data_connections_per_service: int = 5
+    # ADR 0023 §Amendment 14: the most connections one service's or one preview's login role may
+    # hold at a time (the number above is an average for sizing, this one Postgres enforces). The
+    # template's engine opens at most 15, and the two containers of a deployment share one role.
+    # 0 = no limit.
+    service_data_connection_limit: int = Field(default=40, ge=0)
 
     # ADR 0023 §Backup, §Amendment 9: scheduled Postgres dumps of
     # every service database, with retention -- Postgres only (Redis is a

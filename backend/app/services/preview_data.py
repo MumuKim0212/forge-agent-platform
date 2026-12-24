@@ -68,6 +68,7 @@ from app.services.service_data import (
     create_isolated_redis,
     generate_redis_password,
     redis_url_with_password,
+    role_attributes,
 )
 
 logger = logging.getLogger("app.preview_data")
@@ -159,12 +160,7 @@ def _provision_preview_postgres(build_id: str) -> str:
         )
         try:
             with engine.connect() as conn:
-                conn.execute(
-                    text(
-                        f"CREATE ROLE {_qi(name)} WITH LOGIN PASSWORD {_ql(password)} "
-                        "NOCREATEDB NOCREATEROLE NOSUPERUSER"
-                    )
-                )
+                conn.execute(text(f"CREATE ROLE {_qi(name)} WITH {role_attributes(password)}"))
                 # marked as this installation's the moment it exists, so the window in
                 # which a crash could leave an unmarked (and so never swept) object is one
                 # statement wide.
