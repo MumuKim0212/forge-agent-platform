@@ -1820,6 +1820,7 @@ class SandboxBuildExecutor:
         if session is None:
             logger.warning("sandbox executor: policy gate skipped for build %s (no DB session)", build.id)
             return None
+        self._write_smoke_fact(session, build)
         # What failed, as `record_gate_error_verdict` words it. Set before each step so the
         # `except` below knows which one it is looking at.
         stage = GATE_STAGE_CHECKS
@@ -2008,28 +2009,43 @@ class SandboxBuildExecutor:
         parameterless GET routes and store what answered (`services/preview_smoke.py`).
 
         **Informational: nothing here can fail the build or change what the gate does.** The whole
-        body, including building the prober and writing the fact, is inside one `except Exception`
+        body, including building the prober, is inside one `except Exception`
         that leaves `Build.smoke_checks` NULL ("not measured"); it returns nothing, so no caller can
-        branch on it. A build whose preview did not start (no URL) is not probed at all. The write is
-        flushed in a savepoint of its own so a database refusal is rolled back here rather than
-        surfacing at the policy gate's flush or the worker's commit. Only the exception's type is
-        logged: its text may carry what a generated service printed."""
+        branch on it. A build whose preview did not start (no URL) is not probed at all. Only the
+        exception's type is logged: its text may carry what a generated service printed.
+
+        The fact is only put on the build here; `_write_smoke_fact` writes it. A repair attempt may
+        follow this check, and nothing may be written to the database before the last one is over."""
         if not build.preview_url:
             return
         try:
-            fact = run_smoke_check(self._smoke_prober_factory(build))
-            if fact is None:
-                return
-            session = object_session(build)
-            if session is None:
-                build.smoke_checks = fact
-                return
-            with session.begin_nested():
-                build.smoke_checks = fact
-                session.flush()
+            build.smoke_checks = run_smoke_check(self._smoke_prober_factory(build))
         except Exception as exc:  # noqa: BLE001 - informational: any failure means "not measured"
             logger.warning(
                 "sandbox executor: smoke check of build %s not measured (%s)", build.id, type(exc).__name__
+            )
+            build.smoke_checks = None
+
+    def _write_smoke_fact(self, session, build: Build) -> None:
+        """Writes the smoke fact in a savepoint of its own, so a database refusal is rolled back here
+        ("not measured") rather than surfacing at the policy gate's flush or the worker's commit.
+
+        **The first write of a build, and as late as this on purpose.** It opens the transaction that
+        only the worker's last commit closes. Written after each attempt's check, it stayed open
+        through the repair attempt that followed, for minutes: on SQLite that locks the whole
+        database (the API's writes failed, the worker lost its own lease), on Postgres the build's
+        row."""
+        fact = build.smoke_checks
+        if fact is None:
+            return
+        build.smoke_checks = None  # entering the savepoint writes everything else that is pending
+        try:
+            with session.begin_nested():
+                build.smoke_checks = fact
+                session.flush()
+        except Exception as exc:  # noqa: BLE001 - informational, as above
+            logger.warning(
+                "sandbox executor: smoke check of build %s could not be stored (%s)", build.id, type(exc).__name__
             )
             try:
                 build.smoke_checks = None

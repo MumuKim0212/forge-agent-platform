@@ -18,6 +18,7 @@ import glob
 import json
 import os
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -72,6 +73,7 @@ class Run:
     logs: str | None = None
     seconds: float = 0.0  # how long the run takes on the harness's clock
     no_output: bool = False
+    during: Callable[[], None] | None = None  # called while the agent is running
 
 
 class Clock:
@@ -196,6 +198,8 @@ class RepairHarness:
                 harness.events.append("adapter")
                 run = harness.runs[min(index, len(harness.runs) - 1)]
                 harness.clock.advance(run.seconds)
+                if run.during is not None:
+                    run.during()
                 if harness.real_proxy:
                     client = ChainProxy.current.app
                     reply = client.post(
