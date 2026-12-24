@@ -6,7 +6,9 @@ from app.models.audit import AuditLog
 from app.models.build import Build
 from app.models.change_request import ChangeRequest
 from app.models.project import Project
+from app.models.user import User
 from app.services.project_activity import _as_aware_utc
+from app.services.roles import Role
 
 
 def _create_project(client, seeded_ids):
@@ -144,6 +146,74 @@ def test_a_modify_request_needs_a_confirmed_ref(
         modify_builds = db_session.query(Build).filter_by(project_id=project_id, type="modify").all()
         assert len(modify_builds) == 1
         assert resp.json()["build_id"] == modify_builds[0].id
+
+
+@pytest.mark.parametrize(
+    ("role", "is_owner", "allowed"),
+    [
+        (Role.REQUESTER, True, True),
+        (Role.ADMIN, False, True),
+        # Above `requester` on the ladder, but owning a project is not a rung of it.
+        (Role.APPROVER, False, False),
+        (Role.REQUESTER, False, False),
+        # A role the ladder does not know grants nothing and takes nothing from the owner.
+        ("wizard", True, True),
+        ("wizard", False, False),
+    ],
+)
+def test_only_the_owner_or_an_admin_may_send_a_change_request(
+    client, db_session, seeded_ids, role, is_owner, allowed
+):
+    """ADR 0009 §Amendment 2026-12-25. Read off the rows as well as the status code: a refusal
+    leaves no change request, no build and no audit entry, and an accepted one is recorded under
+    the person who sent it (the self-approval ban and the cost per person both read that)."""
+    sender = User(name="sender", email="sender@example.com", role=role)
+    db_session.add(sender)
+    db_session.flush()
+    project = Project(
+        name="running-service",
+        owner_id=sender.id if is_owner else seeded_ids["user_id"],
+        team_id=seeded_ids["team_id"],
+        template_id=seeded_ids["template_id"],
+        confirmed_ref="c0ffee0",
+    )
+    db_session.add(project)
+    db_session.commit()
+    url = f"/api/projects/{project.id}/change-requests"
+    headers = {"X-Forge-User-Id": sender.id}
+    before = _row_counts(db_session)
+
+    resp = client.post(url, headers=headers, json={"nl_request": "목록에 검색창 추가해줘"})
+
+    assert resp.status_code == (201 if allowed else 403)
+    after = _row_counts(db_session)
+    assert {k: after[k] - before[k] for k in before} == dict.fromkeys(before, 1 if allowed else 0)
+    # Reading them stays open to every signed-in user.
+    listed = client.get(url, headers=headers)
+    assert listed.status_code == 200
+    assert [entry["requester_id"] for entry in listed.json()] == ([sender.id] if allowed else [])
+
+
+def test_someone_elses_request_is_refused_for_who_sent_it_not_for_the_projects_state(
+    client, db_session, seeded_ids
+):
+    """No deployment was ever confirmed. The owner is told so; anyone else gets the 403, because
+    "confirm a first deployment" is no advice for someone who may not confirm one."""
+    project_id = _create_project(client, seeded_ids)
+    approver = db_session.query(User).filter_by(role=Role.APPROVER).first()
+
+    answers = {
+        sender: client.post(
+            f"/api/projects/{project_id}/change-requests",
+            headers={"X-Forge-User-Id": sender},
+            json={"nl_request": "x"},
+        )
+        for sender in (seeded_ids["user_id"], approver.id)
+    }
+
+    assert answers[seeded_ids["user_id"]].status_code == 409
+    assert answers[approver.id].status_code == 403
+    assert "NO_CONFIRMED_REF" not in answers[approver.id].json()["detail"]
 
 
 def test_a_refused_modify_request_does_not_count_as_activity(client, db_session, seeded_ids):

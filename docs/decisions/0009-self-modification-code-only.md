@@ -42,3 +42,15 @@ A modify build starts from the project's `confirmed_ref`, and the worker is seri
 - **Why refuse, not rebuild automatically.** A rebuild is a new agent run: it costs money, it can produce something different, and it needs its own policy gate and approval. The person who asked for the change decides whether it still applies to the version that is now live.
 - **What is not refused.** A build whose predecessor was never confirmed (it still starts from the live version), a build that was only queued when the first one was confirmed (staging reads the ref when the build starts), and a build made before the columns existed (`base_ref` is NULL, so there is nothing to compare).
 - **What this does not cover.** A commit that someone pushes to the project repository's `main` from outside the platform does not move `confirmed_ref`, so the next confirmed change still replaces it. Protect that branch.
+
+## Amendment 2026-12-25 — only the project's owner or an admin may send a change request
+
+Until this amendment every signed-in user could send a change request to every project. Nothing goes live without the owner's confirm, so nobody could change someone else's service this way. The request alone still acted on that project. A build that succeeds makes the one before it undeployable (`NOT_LATEST_SUCCESSFUL`), so the owner lost the change they were about to confirm. Its cost counts in that project's month, and it holds the one worker while it runs.
+
+**Decision: sending a change request needs the project's owner or an `admin`.** This is the rule deploy, rollback, stop and un-archive already follow, asked through the same predicate. Anyone else gets a 403, and nothing is created.
+
+- **`approver` is not enough.** Ownership is an axis of its own beside the role ladder, and only `admin` overrides it. Approving judges a build; asking for one is operating the service.
+- **The 403 comes before the project's state.** The owner of a project with no confirmed deployment is told to confirm one first (`NO_CONFIRMED_REF`), which is no advice for someone who may not confirm one. The page asks in the same order, and disables the form with the reason.
+- **Reading is unchanged.** Every signed-in user still reads a project, its timeline and its change requests.
+- **What it costs.** A colleague who uses a service and wants it changed asks its owner, outside the platform. Ownership cannot be handed over, so once an owner's account is deactivated, only an admin can ask for changes to that project, as only an admin can deploy them.
+- **Not taken: anyone may send, and the owner accepts before it builds.** It serves both sides, but needs a new state and a screen for it. It can be added if asking the owner turns out to be the obstacle.

@@ -35,7 +35,12 @@ import { usePageTitle } from "../components/pageTitle";
 import { useIdentity } from "../context/IdentityContext";
 import { useLoaderOnChange, usePolling } from "../loading/useLoader";
 import type { Deployment, ProjectDetail, TimelineEntry } from "../types/api";
-import { canSubmitChangeRequest, changeRequestBlockedMessage, noConfirmedRefMessage } from "./changeRequest";
+import {
+  canSubmitChangeRequest,
+  changeRequestBlockedMessage,
+  noConfirmedRefMessage,
+  notAllowedMessage,
+} from "./changeRequest";
 import {
   PROJECT_POLL_INTERVAL_MS,
   canOfferConfirm,
@@ -239,7 +244,7 @@ export function ProjectDetailPage() {
     e.preventDefault();
     if (!id) return;
     if (isChangeRequestSubmitBlocked(nlRequest)) return;
-    if (!canSubmitChangeRequest(page.data?.project ?? null)) return;
+    if (!canSubmitChangeRequest(currentUser, page.data?.project ?? null)) return;
     setError(null);
     setUnarchiveError(null);
     setDeployFailure((current) => deployFailureAfter(current, { kind: "change_request" }));
@@ -252,7 +257,7 @@ export function ProjectDetailPage() {
       setTab((current) => tabAfterChangeRequest(current, "submitted"));
       setTabFocusRequests((n) => n + 1);
     } catch (err) {
-      setError(projectDetailFailureMessage(err, "변경 요청 제출에 실패했습니다."));
+      setError(notAllowedMessage(err) ?? projectDetailFailureMessage(err, "변경 요청 제출에 실패했습니다."));
       setTab((current) => tabAfterChangeRequest(current, "failed"));
     } finally {
       setSubmitting(false);
@@ -348,7 +353,7 @@ export function ProjectDetailPage() {
 
   const { project, timeline, deployments } = data;
   // Why the change-request form is disabled, or null when it is offered.
-  const changeRequestBlocked = changeRequestBlockedMessage(project);
+  const changeRequestBlocked = changeRequestBlockedMessage(currentUser, project);
   // confirm/rollback/stop are `own`
   // or `admin`. Ownership and role are separate axes, so this is not a role
   // check. Presentation only — `routers/deployments._require_owner_or_admin`
@@ -535,8 +540,8 @@ export function ProjectDetailPage() {
         {tab === "change-request" && (
           <Panel title="변경 요청 보내기" className="max-w-[45rem]">
             {changeRequestBlocked !== null && (
-              // A standing fact about the project, not the result of something the reader just did:
-              // not a live region.
+              // A standing fact about the project or the reader, not the result of something the
+              // reader just did: not a live region.
               <Alert variant="info" className="mt-2">
                 {changeRequestBlocked}
               </Alert>

@@ -398,8 +398,8 @@ def test_a_deactivated_owner_still_displays_on_their_project(client, db_session,
 
 
 def test_writes_that_create_work_require_authentication(client, seeded_ids):
-    """Create project / submit change request —
-    authenticated."""
+    """Create project — authenticated. Submit change request — `own` or `admin`, so nobody
+    without an identity either (who may is a truth table in `test_change_requests.py`)."""
     body = {
         "name": "unauthenticated",
         "template_id": seeded_ids["template_id"],
@@ -407,6 +407,9 @@ def test_writes_that_create_work_require_authentication(client, seeded_ids):
         "nl_request": "please",
     }
     assert client.post("/api/projects", json=body).status_code == 401
+    assert (
+        client.post("/api/projects/any/change-requests", json={"nl_request": "please"}).status_code == 401
+    )
 
 
 @pytest.fixture()

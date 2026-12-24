@@ -39,7 +39,7 @@ from app.services.roles import Role
 from app.services.service_data_deprovision import ServiceDataDeprovisionError, deprovision_service_data
 from app.services.status import BuildStatus, ProjectKind, ProjectStatus
 
-# un-archiving reuses the deploy promotion rules'
+# un-archiving and sending a change request reuse the deploy promotion rules'
 # "project owner or platform admin" predicate verbatim, never a second
 # inline comparison -- the first cross-router import in this codebase, and
 # the alternative (copying the check here) is exactly the duplication the
@@ -694,6 +694,11 @@ def submit_change_request(
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
+    # ADR 0009 §Amendment 2026-12-25: a change is asked for by the people who may deploy it,
+    # because its build already acts on their project (it replaces the build they were about
+    # to confirm, and its cost counts there). Asked before the state check below, so someone
+    # who may not send a request is not told to confirm a deployment first.
+    _require_owner_or_admin(current_user, project)
 
     # before a first deployment is confirmed there
     # is no confirmed ref, so nothing to modify. Refused before any row exists (the audit entry

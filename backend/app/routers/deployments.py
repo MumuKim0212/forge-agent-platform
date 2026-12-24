@@ -68,7 +68,8 @@ def _get_project(db: Session, project_id: str) -> Project:
 
 def _require_owner_or_admin(current_user: User, project: Project) -> None:
     """"Who: project owner or platform
-    admin" — same rule for rollback and stop.
+    admin" — same rule for rollback and stop, and in `routers/projects.py` for
+    un-archiving a project and sending a change request.
 
     the role half goes through the one ladder helper
     (`services/roles.holds_at_least`), never an inline string compare. The two

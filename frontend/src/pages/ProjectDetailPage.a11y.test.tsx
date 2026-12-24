@@ -513,7 +513,7 @@ describe("a failed un-archive's alert does not outlive what it was about", () =>
   });
 });
 
-describe("the change-request form is out of the tab order until a first deployment is confirmed", () => {
+describe("the change-request form is out of the tab order until this reader may send one", () => {
   it("a project with no confirmed ref: the field and the submit button are disabled", async () => {
     getMock.mockResolvedValue({ ...RESTORED, confirmed_ref: null });
     const user = userEvent.setup();
@@ -534,6 +534,45 @@ describe("the change-request form is out of the tab order until a first deployme
     expect(field).toBeEnabled();
     await user.type(field, "목록에 검색창 추가해줘");
     expect(screen.getByRole("button", { name: "제출" })).toBeEnabled();
+  });
+
+  it("a reader who is neither the owner nor an admin: the field and the button are disabled, and the reason is there", async () => {
+    viewer.current = { id: "u-approver", name: "승인자", role: "approver" };
+    getMock.mockResolvedValue({ ...RESTORED, confirmed_ref: "c0ffee0" });
+    const user = userEvent.setup();
+    mount();
+    await openChangeRequestTab(user);
+
+    expect(await screen.findByRole("textbox", FORM_FIELD)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "제출" })).toBeDisabled();
+    expect(screen.getByText(/변경 요청은 프로젝트 소유자 또는 admin 역할만 보낼 수 있습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull(); // a standing fact, so it is not announced
+  });
+
+  it("an admin who does not own the project gets the form", async () => {
+    viewer.current = { id: "u-admin", name: "관리자", role: "admin" };
+    getMock.mockResolvedValue({ ...RESTORED, confirmed_ref: "c0ffee0" });
+    const user = userEvent.setup();
+    mount();
+    await openChangeRequestTab(user);
+
+    expect(await screen.findByRole("textbox", FORM_FIELD)).toBeEnabled();
+  });
+
+  it("a submit refused because the reader may no longer send one says who may", async () => {
+    getMock.mockResolvedValue({ ...RESTORED, confirmed_ref: "c0ffee0" });
+    const detail = "Project owner or admin role required";
+    vi.mocked(projectsApi.submitChangeRequest).mockRejectedValue(new ApiError(403, detail, detail));
+    const user = userEvent.setup();
+    mount();
+    await openChangeRequestTab(user);
+
+    await user.type(await screen.findByRole("textbox", FORM_FIELD), "목록에 검색창 추가해줘");
+    await user.click(screen.getByRole("button", { name: "제출" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "변경 요청은 프로젝트 소유자 또는 admin 역할만 보낼 수 있습니다",
+    );
   });
 
   it("a stale page's submit that the backend refuses shows the same reason as the disabled form", async () => {
