@@ -89,6 +89,7 @@ def test_modify_build_stages_from_confirmed_ref(db_session, seeded_ids, local_re
     assert (workspace / "app" / "confirmed.py").read_text() == "print('confirmed code')\n"
     # .git is dropped — publish re-inits a fresh repo from the harvest.
     assert not (workspace / ".git").exists()
+    assert build.base_ref == sha  # ADR 0009 §Amendment 2026-12-24: what a confirm checks
 
 
 @pytest.mark.parametrize("unset_ref", [None, ""], ids=["null", "empty-string"])

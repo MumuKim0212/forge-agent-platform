@@ -130,6 +130,7 @@ class DeployRefusalCode:
     PROJECT_ARCHIVED = PROJECT_ARCHIVED_CODE
     DEPLOYMENT_IN_FLIGHT = "DEPLOYMENT_IN_FLIGHT"
     EVAL_PROJECT = "EVAL_PROJECT"
+    BASE_OUTDATED = "BASE_OUTDATED"
     # 400
     POSTGRES_UNCONFIGURED = "POSTGRES_UNCONFIGURED"
     BUILD_NOT_SUCCEEDED = "BUILD_NOT_SUCCEEDED"
@@ -422,6 +423,19 @@ class _ImageCheckUnavailable(Exception):
     before they call the service, and a read must not 500 for it."""
 
 
+def misses_a_confirmed_change(project: Project, build: Build) -> bool:
+    """ADR 0009 §Amendment 2026-12-24: True when a change was confirmed after `build` was staged, so
+    the build's image lacks it. A modify build is staged from the project's `confirmed_ref`
+    (`Build.base_ref`), and that ref moves only when a build is confirmed: if it is neither the ref
+    this build started from nor the one its own confirm produced (`Build.merged_ref`, so a repeated
+    confirm of the same build stays possible), another build moved it. Git would merge the two
+    changes into a tree nobody built or checked, while the image that goes live holds only this one.
+
+    A build with no recorded base is not judged (a create build has none, and nothing can be
+    confirmed before it)."""
+    return build.base_ref is not None and project.confirmed_ref not in (build.base_ref, build.merged_ref)
+
+
 def confirm_refusal(
     db: Session,
     *,
@@ -435,7 +449,8 @@ def confirm_refusal(
 
     The order is the order of the spec's rules and of the 4xx a caller sees first: eval
     project, archived, the platform-wide Postgres precondition, then the build's own state
-    (SUCCEEDED, deploy-eligible, the project's latest successful build, image present), and
+    (SUCCEEDED, deploy-eligible, the project's latest successful build, made from the version
+    confirmed now, image present), and
     last the per-project serialization. `build=None` means the project has no SUCCEEDED build
     at all (only the project read asks that; a confirm always names one)."""
     # an eval project is a measurement, never a service. Refused first,
@@ -485,6 +500,13 @@ def confirm_refusal(
             f"build {build.id} is not the project's latest successful build"
             " (older eligible builds cannot be deployed forward; rollback is the only path backwards)",
             code=DeployRefusalCode.NOT_LATEST_SUCCESSFUL,
+        )
+    if misses_a_confirmed_change(project, build):
+        return DeployConflictError(
+            f"build {build.id} was made from an older confirmed version: another change of project "
+            f"{project.id} has been confirmed since, and deploying this build would undo it. "
+            "Send the change request again to build it on the current version",
+            code=DeployRefusalCode.BASE_OUTDATED,
         )
     if not build.image_ref or not image_exists(build.image_ref):
         return DeployValidationError(
@@ -1172,7 +1194,15 @@ def _preflight_merge(
     - `closed`: closed without merging. `MERGE_FAILED`: unmerged code never goes live.
     Any other state is a failure too, never a pass. A merged PR that names no merge commit is
     refused here only when the project has no confirmed ref to keep.
+
+    `misses_a_confirmed_change` is asked again here: the confirm compared the project as it read
+    it, and the deployment of another change may have finished between that read and its insert.
     Raises `_MergeFailed`."""
+    if misses_a_confirmed_change(project, build):
+        raise _MergeFailed(
+            f"build {build.id} was made from {build.base_ref}, and another change has been "
+            f"confirmed since (confirmed_ref is {project.confirmed_ref})"
+        )
     if not build.diff_ref or "#" not in build.diff_ref:
         raise _MergeFailed(f"build {build.id} has no mergeable diff_ref ({build.diff_ref!r})")
 
@@ -1263,6 +1293,7 @@ def _merge_and_advance_confirmed_ref(
         )
 
     project.confirmed_ref = merge_sha
+    build.merged_ref = merge_sha
     metadata = {"build_id": build.id, "confirmed_ref": merge_sha}
     if already_merged:
         # A recovery, not a merge made now: say so, and what it replaced.

@@ -209,6 +209,14 @@ def _(w):
     return Expect(older, None, None, "NO_ROLLBACK_TARGET", None, False)
 
 
+@state("latest_build_made_from_an_older_confirmed_version")
+def _(w):
+    b = w.build("a", 1)
+    w.db.get(Build, b).base_ref = "the-ref-it-was-staged-from"
+    w.set_project(confirmed_ref="another-change-was-confirmed")
+    return Expect(None, "BASE_OUTDATED", None, "NO_ROLLBACK_TARGET", None, False, probe_build=b)
+
+
 @state("newer_successful_build_not_yet_approved")
 def _(w):
     # The older eligible build is no longer the latest SUCCESSFUL one: a confirm of it is
@@ -550,6 +558,7 @@ CODE_STATUS = {
     "PROJECT_ARCHIVED": 409,
     "DEPLOYMENT_IN_FLIGHT": 409,
     "EVAL_PROJECT": 409,
+    "BASE_OUTDATED": 409,
     "POSTGRES_UNCONFIGURED": 400,
     "NOT_DEPLOY_ELIGIBLE": 400,
     "NOT_LATEST_SUCCESSFUL": 400,
@@ -677,7 +686,7 @@ def test_the_create_response_does_not_compute_controls(client, db_session, seede
 
 # -- every refusal code, as a literal (a contract string crossing a boundary) ---------------
 #
-# The frontend words each code (`pages/deployControls.ts`) and pins all eleven as literals
+# The frontend words each code (`pages/deployControls.ts`) and pins all twelve as literals
 # (`pages/deployControls.test.ts`, `EVERY_CODE`). A code renamed here would otherwise degrade the
 # page to its generic sentence and turn nothing red on either side, so the backend pins them too.
 
@@ -692,6 +701,7 @@ BUILD_PROBES = [
     ("newer_build_failed_hides_nothing", "bld-f", "BUILD_NOT_SUCCEEDED"),
     ("only_a_failed_build", "bld-f", "BUILD_NOT_SUCCEEDED"),
     ("only_successful_build_not_approved", "bld-a", "NOT_DEPLOY_ELIGIBLE"),
+    ("latest_build_made_from_an_older_confirmed_version", "bld-a", "BASE_OUTDATED"),
     ("image_missing", "bld-a", "IMAGE_MISSING"),
     ("archived_wins_over_a_missing_image", "bld-a", "PROJECT_ARCHIVED"),
     ("deploying_in_progress", "bld-a", "DEPLOYMENT_IN_FLIGHT"),
@@ -708,13 +718,14 @@ ROLLBACK_PROBES = [
 ]
 
 # Every public `DeployRefusalCode` value, spelled out. KEEP IN STEP WITH THE FRONTEND: the same
-# eleven are `EVERY_CODE` in `frontend/src/pages/deployControls.test.ts` and each has a sentence in
+# twelve are `EVERY_CODE` in `frontend/src/pages/deployControls.test.ts` and each has a sentence in
 # `frontend/src/pages/deployControls.ts`. A code added, renamed or dropped here changes there in the
 # same commit.
 ALL_REFUSAL_CODES = [
     "PROJECT_ARCHIVED",
     "DEPLOYMENT_IN_FLIGHT",
     "EVAL_PROJECT",
+    "BASE_OUTDATED",
     "POSTGRES_UNCONFIGURED",
     "BUILD_NOT_SUCCEEDED",
     "NOT_DEPLOY_ELIGIBLE",
@@ -726,7 +737,7 @@ ALL_REFUSAL_CODES = [
 ]
 
 
-def test_the_refusal_codes_are_exactly_these_eleven_and_each_is_its_own_name():
+def test_the_refusal_codes_are_exactly_these_twelve_and_each_is_its_own_name():
     public = {name: value for name, value in vars(DeployRefusalCode).items() if not name.startswith("_")}
 
     assert public == {code: code for code in ALL_REFUSAL_CODES}

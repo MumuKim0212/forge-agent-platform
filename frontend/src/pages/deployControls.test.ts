@@ -54,6 +54,7 @@ describe("the refusal codes are the backend's, spelled out", () => {
       PROJECT_ARCHIVED: "PROJECT_ARCHIVED",
       DEPLOYMENT_IN_FLIGHT: "DEPLOYMENT_IN_FLIGHT",
       EVAL_PROJECT: "EVAL_PROJECT",
+      BASE_OUTDATED: "BASE_OUTDATED",
       POSTGRES_UNCONFIGURED: "POSTGRES_UNCONFIGURED",
       BUILD_NOT_SUCCEEDED: "BUILD_NOT_SUCCEEDED",
       NOT_DEPLOY_ELIGIBLE: "NOT_DEPLOY_ELIGIBLE",
@@ -168,13 +169,14 @@ describe("shouldPollProject — poll iff something is in flight", () => {
   });
 });
 
-// Keep in step with the backend: the same eleven are `ALL_REFUSAL_CODES` in
+// Keep in step with the backend: the same twelve are `ALL_REFUSAL_CODES` in
 // `backend/tests/test_deploy_controls.py`, which pins `DeployRefusalCode` (app/services/deploy.py)
 // to this list. A code added, renamed or dropped on either side changes on both in the same commit.
 const EVERY_CODE = [
   "PROJECT_ARCHIVED",
   "DEPLOYMENT_IN_FLIGHT",
   "EVAL_PROJECT",
+  "BASE_OUTDATED",
   "POSTGRES_UNCONFIGURED",
   "BUILD_NOT_SUCCEEDED",
   "NOT_DEPLOY_ELIGIBLE",
@@ -262,6 +264,13 @@ describe("deployActionFailureMessage — the refusals are told apart", () => {
 
     expect(notLatest).toContain("더 최근에 성공한 빌드");
     expect(new Set([notLatest, notEligible, imageGone]).size).toBe(3);
+  });
+
+  it("tells an outdated build to be requested again, and why it cannot be deployed", () => {
+    const message = deployActionFailureMessage(refused(409, "BASE_OUTDATED"), "confirm");
+
+    expect(message).toContain("다른 변경이 먼저 확정");
+    expect(message).toContain("변경 요청을 다시 보내");
   });
 
   it("words a rollback with no target as its own refusal", () => {

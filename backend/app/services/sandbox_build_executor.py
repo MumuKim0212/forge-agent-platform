@@ -1417,7 +1417,11 @@ class SandboxBuildExecutor:
 
         provider = self._git_provider or create_provider(settings)
         repo = provider.create_repo(name=project.id)  # create-or-return lookup
-        self._clone_at_ref(repo.clone_url, project.confirmed_ref, workspace_dir)
+        base_ref = project.confirmed_ref
+        self._clone_at_ref(repo.clone_url, base_ref, workspace_dir)
+        # What this build is a change TO. If another change is confirmed while this one runs, the
+        # confirm of this build is refused by comparing the two (`deploy.confirm_refusal`).
+        build.base_ref = base_ref
 
     @staticmethod
     def _clone_at_ref(clone_url: str, ref: str, workspace_dir: str) -> None:

@@ -27,6 +27,7 @@ export const DeployRefusalCode = {
   PROJECT_ARCHIVED: "PROJECT_ARCHIVED",
   DEPLOYMENT_IN_FLIGHT: "DEPLOYMENT_IN_FLIGHT",
   EVAL_PROJECT: "EVAL_PROJECT",
+  BASE_OUTDATED: "BASE_OUTDATED",
   POSTGRES_UNCONFIGURED: "POSTGRES_UNCONFIGURED",
   BUILD_NOT_SUCCEEDED: "BUILD_NOT_SUCCEEDED",
   NOT_DEPLOY_ELIGIBLE: "NOT_DEPLOY_ELIGIBLE",
@@ -87,6 +88,8 @@ const REFUSAL_MESSAGES: Record<string, string> = {
   [DeployRefusalCode.DEPLOYMENT_IN_FLIGHT]:
     "이미 진행 중인 배포가 있습니다. 끝난 뒤에 다시 시도하세요.",
   [DeployRefusalCode.EVAL_PROJECT]: "평가용 프로젝트는 배포할 수 없습니다.",
+  [DeployRefusalCode.BASE_OUTDATED]:
+    "이 빌드를 만드는 동안 다른 변경이 먼저 확정되었습니다. 이대로 배포하면 그 변경이 사라지므로 배포할 수 없습니다. 변경 요청을 다시 보내 최신 버전에서 빌드하세요.",
   [DeployRefusalCode.POSTGRES_UNCONFIGURED]:
     "플랫폼에 서비스 데이터베이스 설정(SERVICE_POSTGRES_ADMIN_DSN)이 없어 배포할 수 없습니다. 운영자에게 설정을 요청하세요.",
   [DeployRefusalCode.BUILD_NOT_SUCCEEDED]: "성공하지 않은 빌드는 배포할 수 없습니다.",

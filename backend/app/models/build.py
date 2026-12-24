@@ -100,6 +100,15 @@ class Build(IdMixin, CreatedAtMixin, Base):
     # paths only: never a body, a log line, a trace excerpt or agent text. NULL = no repair attempt
     # was started, or a build from before the column; never an empty list.
     repair_routes: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # ADR 0009 §Amendment 2026-12-24: which confirmed code this build contains, as two facts.
+    # `base_ref` is the project's `confirmed_ref` a modify build was staged from (written by the
+    # executor when it clones that ref); `merged_ref` is the `confirmed_ref` this build's own confirm
+    # produced (written with it, in one commit). When the project's `confirmed_ref` is neither, another
+    # change was confirmed after this build was staged, and `deploy.confirm_refusal` refuses it.
+    # NULL `base_ref` = not recorded: a create build (staged from the template), or a build from
+    # before the column.
+    base_ref: Mapped[str | None] = mapped_column(nullable=True)
+    merged_ref: Mapped[str | None] = mapped_column(nullable=True)
     # ADR 0016: TTL preview container. `preview_url` is the signed,
     # expiring URL the frontend shows on the project detail page (never a
     # raw secret beyond what the URL itself grants); `preview_expires_at` is
