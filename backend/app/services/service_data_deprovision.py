@@ -82,6 +82,7 @@ import os
 import shutil
 
 from docker.errors import DockerException, NotFound
+from requests.exceptions import RequestException
 from sqlalchemy import create_engine, text
 
 from app.config import settings
@@ -105,9 +106,8 @@ SERVICE_IDENTIFIER_PREFIX = "svc_"
 
 
 class ServiceDataDeprovisionError(RuntimeError):
-    """Any failure dropping a project's database or role. The Redis half
-    never raises (mirrors `preview_data._drop_preview_redis`'s shape), and
-    neither does the backup-deletion half."""
+    """Any failure removing a project's Redis container, or dropping its
+    database or role: the data, or part of it, is still there."""
 
 
 def _require_service_identifier(name: str) -> None:
@@ -168,20 +168,23 @@ def _drop_service_redis(project_id: str, *, docker_client) -> None:
     `None` Docker client is also a no-op rather than a raise, mirroring
     `preview_data._drop_preview_redis` -- the caller decides whether a
     missing client is itself an error (`routers/projects.py` does, at 503,
-    before this function is ever reached)."""
+    before this function is ever reached).
+
+    Any other failure raises, unlike the preview's: a preview's leftover is
+    the reconciler's to remove, but a `service-redis` container is one it
+    never removes. Swallowed here, the data stayed for good behind an audit
+    entry that says it was destroyed."""
     if docker_client is None:
         return
     name = redis_container_name(project_id)
     try:
-        container = docker_client.containers.get(name)
+        docker_client.containers.get(name).remove(v=True, force=True)
     except NotFound:
         return
-    except DockerException:
-        return
-    try:
-        container.remove(v=True, force=True)
-    except DockerException:
-        pass
+    except (DockerException, RequestException) as exc:  # the second: the connection timed out or broke
+        raise ServiceDataDeprovisionError(
+            f"removing the service's Redis container {name!r} failed: {exc}"
+        ) from exc
 
 
 def delete_service_backups(project_id: str) -> bool:
@@ -205,20 +208,19 @@ def deprovision_service_data(
     project_id: str, *, docker_client=None, delete_backups: bool = False
 ) -> dict[str, bool]:
     """the one entry point `routers/projects.py`'s
-    deprovision action calls. Drops, in the order that works (a1): the
-    project's database, then its login role, then its Redis container --
+    deprovision action calls. Drops the project's Redis container, then,
+    in the order that works (a1), its database and its login role --
     and, only when `delete_backups` is `True`, its entire backup
     directory. Returns `{"backups_deleted": bool}` so the caller's audit
     entry can record what actually happened.
 
-    Raises `ServiceDataDeprovisionError` only for the Postgres half -- the
-    Redis half never raises (matches `preview_data.drop_preview_data_
-    services`'s own shape), and a partial failure (database/role dropped,
-    Redis or backups not yet reached, e.g. because the caller's Docker
-    client construction failed) is safe to retry: every step here is
-    idempotent."""
+    Raises `ServiceDataDeprovisionError` when either half fails, and the
+    caller then records nothing. Redis goes first because a failure there
+    leaves the database as it was, with the stored service env that points
+    to it still true. Every step is idempotent, so calling again is the way
+    on from any partial failure."""
     name = _project_identifier(project_id)
-    _drop_service_postgres(name)
     _drop_service_redis(project_id, docker_client=docker_client)
+    _drop_service_postgres(name)
     backups_deleted = delete_service_backups(project_id) if delete_backups else False
     return {"backups_deleted": backups_deleted}

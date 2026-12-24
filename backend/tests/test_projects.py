@@ -435,6 +435,44 @@ def test_deprovision_does_not_delete_the_project_row_or_its_history(
     assert db_session.get(AuditLog, archive_audit_id) is not None
 
 
+def test_a_deprovision_that_leaves_redis_behind_is_not_recorded_and_can_be_repeated(
+    client, db_session, seeded_ids, fake_docker_client
+):
+    """An admin who reads "deprovisioned" must be able to believe it."""
+    from docker.errors import APIError
+
+    from app.services.service_env_crypto import encrypt_service_env
+
+    class _Stuck:
+        def get(self, name):
+            return self
+
+        def remove(self, **_kwargs):
+            raise APIError("device or resource busy")
+
+    admin = db_session.query(User).filter_by(role="admin").first()
+    project, _, _ = _make_archived_project_with_history(db_session, seeded_ids)
+    project.service_env_json = encrypt_service_env({"DATABASE_URL": "postgresql://still-there"})
+    db_session.commit()
+    recorded = db_session.query(AuditLog).filter_by(
+        action="project.deprovisioned", target=f"project:{project.id}"
+    )
+
+    gone = fake_docker_client.containers
+    fake_docker_client.containers = _Stuck()
+    resp = _deprovision(client, project.id, actor_id=admin.id)
+
+    assert resp.status_code == 502
+    assert "Redis container" in resp.json()["detail"]
+    db_session.refresh(project)
+    assert project.service_env_json is not None
+    assert recorded.count() == 0
+
+    fake_docker_client.containers = gone
+    assert _deprovision(client, project.id, actor_id=admin.id).status_code == 200
+    assert recorded.count() == 1
+
+
 def test_deprovision_is_refused_when_docker_is_unreachable(
     client, db_session, seeded_ids, monkeypatch
 ):

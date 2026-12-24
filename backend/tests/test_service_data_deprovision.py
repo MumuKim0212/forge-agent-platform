@@ -7,7 +7,9 @@ no Postgres. The provisioning/drop tests that need a real engine live in
 
 from __future__ import annotations
 
+import docker
 import pytest
+import requests
 
 from app.config import settings
 from app.services import service_data_deprovision
@@ -47,6 +49,63 @@ def test_drop_service_redis_is_a_no_op_with_no_docker_client():
     """(a3): a `None` docker client never raises -- mirrors
     `preview_data._drop_preview_redis`'s exact shape."""
     service_data_deprovision._drop_service_redis("some-project-id", docker_client=None)  # must not raise
+
+
+class _Docker:
+    """A client whose one container fails to be found or removed, with `error`."""
+
+    def __init__(self, error, *, on: str = "remove"):
+        self.error, self.on, self.containers = error, on, self
+
+    def get(self, name):
+        if self.on == "get":
+            raise self.error
+        return self
+
+    def remove(self, *, v, force):
+        assert (v, force) == (True, True)
+        if self.error is not None:
+            raise self.error
+
+
+_ENGINE_ERROR = docker.errors.APIError("driver failed to remove root filesystem: device or resource busy")
+
+
+@pytest.mark.parametrize(
+    "client",
+    [
+        _Docker(_ENGINE_ERROR),
+        _Docker(requests.exceptions.ReadTimeout("no answer in 60 seconds")),
+        _Docker(_ENGINE_ERROR, on="get"),
+    ],
+    ids=["the engine refuses", "the engine does not answer", "it cannot be looked up"],
+)
+def test_a_redis_that_could_not_be_removed_is_a_failure_and_nothing_else_is_dropped(
+    tmp_path, monkeypatch, client
+):
+    """It used to be swallowed: the caller recorded the data as destroyed, and nothing ever removes
+    a service's Redis afterwards."""
+    dropped = []
+    monkeypatch.setattr(service_data_deprovision, "_drop_service_postgres", dropped.append)
+    monkeypatch.setattr(service_data_deprovision, "delete_service_backups", dropped.append)
+
+    with pytest.raises(ServiceDataDeprovisionError, match="removing the service's Redis container"):
+        service_data_deprovision.deprovision_service_data("p-1", docker_client=client, delete_backups=True)
+
+    assert dropped == []
+
+
+@pytest.mark.parametrize("on", ["get", "remove"])
+def test_a_redis_that_is_already_gone_is_not_a_failure(monkeypatch, on):
+    """Never provisioned, or removed by someone else between the two calls."""
+    dropped = []
+    monkeypatch.setattr(service_data_deprovision, "_drop_service_postgres", dropped.append)
+
+    service_data_deprovision.deprovision_service_data(
+        "p-1", docker_client=_Docker(docker.errors.NotFound("no such container"), on=on)
+    )
+
+    assert len(dropped) == 1
 
 
 def test_delete_service_backups_is_a_no_op_when_no_directory_exists(tmp_path, monkeypatch):
