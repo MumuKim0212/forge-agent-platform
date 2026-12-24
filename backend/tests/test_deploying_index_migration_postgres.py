@@ -96,14 +96,16 @@ def test_the_migration_demotes_duplicates_and_adds_the_index_on_postgres(scratch
 
     engine = create_engine(scratch_database_url)
     try:
-        # The ORM inserts below use the CURRENT `Build` model against a schema at PARENT, and its
-        # INSERT names every `builds` column the model has. The ones added after PARENT are added here
-        # the way their own migrations add them (`preview_start_failure`,
-        # `repair_attempts`).
+        # The ORM inserts below use the CURRENT models against a schema at PARENT, and their INSERT
+        # names every column the model has. The ones added to `builds` and `users` after PARENT are
+        # added here the way their own migrations add them.
         with engine.begin() as conn:
             conn.exec_driver_sql("ALTER TABLE builds ADD COLUMN preview_start_failure VARCHAR")
             conn.exec_driver_sql("ALTER TABLE builds ADD COLUMN repair_attempts INTEGER NOT NULL DEFAULT 0")
             conn.exec_driver_sql("ALTER TABLE builds ADD COLUMN repair_routes JSON")
+            for column in ("base_ref", "merged_ref"):
+                conn.exec_driver_sql(f"ALTER TABLE builds ADD COLUMN {column} VARCHAR")
+            conn.exec_driver_sql("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
         with Session(engine) as db:
             seed(db, is_prod=False)
             owner = db.query(User).first()
