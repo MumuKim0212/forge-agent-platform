@@ -8,7 +8,7 @@ A deployment is health-gated once, at deploy; after that its container restarts 
 2. it is running;
 3. its restart count has not gone up since the last check (the baseline is persisted);
 4. `GET /healthz` answers 200 through `docker exec` against the container's own loopback, the same
-   script the deploy gate runs (`deploy_manager._build_proxy_exec_script`). It never goes through
+   script the deploy gate runs (`preview_manager._build_proxy_exec_script`). It never goes through
    Traefik, so it adds nothing to the traffic counters, and it touches no `Project`, so it is not
    activity (`record_traffic_activity` is not called).
 
@@ -56,8 +56,9 @@ from app.models.project import Project
 from app.models.service_health_check import ServiceHealthCheck
 from app.services import notifications, platform_labels
 from app.services.audit import write_audit_log
-from app.services.deploy_manager import _build_proxy_exec_script
+from app.services.container_exec import OUTPUT_OVERHEAD_BYTES, ExecCutOff, read_script
 from app.services.platform_labels import LABEL_DEPLOYMENT_ID, LABEL_INSTANCE, LABEL_ROLE, Role
+from app.services.preview_manager import _build_proxy_exec_script
 
 logger = logging.getLogger("app.service_health")
 
@@ -119,7 +120,10 @@ def _inspect(container, exec_timeout: float, box: dict) -> None:
         box["stage"] = "exec"
         inner = max(1.0, min(5.0, exec_timeout / 2))
         url = f"http://127.0.0.1:{settings.preview_container_port}/healthz"
-        exit_code, output = container.exec_run(["python", "-c", _build_proxy_exec_script(url, "GET", inner)])
+        # The script's deadline is this check's own limit: `_observe` stops waiting at the same
+        # moment, and the exec does not stay behind in the container.
+        script = _build_proxy_exec_script(url, "GET", inner, 0, wall_clock_seconds=exec_timeout)
+        exit_code, output = read_script(container, script, max_output_bytes=OUTPUT_OVERHEAD_BYTES)
         status_line, _, _ = (output or b"").partition(b"\n")
         if exit_code == 0 and status_line.strip() == b"200":
             box["observation"] = Observation(None, restart_count=restart_count)
@@ -127,6 +131,9 @@ def _inspect(container, exec_timeout: float, box: dict) -> None:
             box["observation"] = Observation(FailureKind.HEALTHZ_FAILED, restart_count=restart_count)
     except NotFound:
         box["observation"] = Observation(FailureKind.CONTAINER_MISSING)
+    except ExecCutOff as exc:
+        logger.warning("service check: the /healthz exec was cut off (%s)", exc)
+        box["observation"] = Observation(FailureKind.HEALTHZ_FAILED)
     except DockerException as exc:
         if box.get("stage") == "exec":
             logger.warning("service check: the /healthz exec failed (%s)", exc)

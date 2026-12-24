@@ -25,12 +25,14 @@ import pytest
 
 from app.services import deploy_manager as deploy_manager_module
 from app.services import preview_manager as preview_manager_module
+from app.services.container_exec import REQUEST_WALL_CLOCK_SECONDS
 from app.services.preview_manager import (
     WALL_CLOCK_EXIT_CODE,
     PreviewManager,
     PreviewStartError,
     _build_proxy_exec_script,
 )
+from tests.fake_exec import ExecDouble
 
 DEADLINE = 1.0  # seconds, in the script
 # The script has to be done well inside this, on a loaded machine too, yet the hostile servers below
@@ -284,7 +286,7 @@ def test_a_quick_answer_under_a_long_deadline_is_returned_and_the_timer_does_not
 # --- PreviewManager.proxy: the deadline bounds the whole call, retry loop included --------------
 
 
-class _Container:
+class _Container(ExecDouble):
     status = "running"
 
     def __init__(self, replies):
@@ -292,7 +294,7 @@ class _Container:
         self.scripts = []
 
     def exec_run(self, argv):
-        self.scripts.append(argv[2])
+        self.scripts.append(argv[-1])
         return self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
 
 
@@ -318,13 +320,6 @@ def test_an_exec_that_hit_its_deadline_is_a_preview_start_error_with_fixed_text_
 
     assert secret not in str(excinfo.value)
     assert len(container.scripts) == 1  # a deadline is an answer, not a reason to retry
-
-
-def test_without_a_deadline_exit_124_is_the_old_generic_failure():
-    container = _Container([(124, b"whatever")])
-
-    with pytest.raises(PreviewStartError, match="exit 124"):
-        _manager(container).proxy("b-1", path="/x")
 
 
 def test_the_retry_loop_is_bounded_by_the_deadline_too():
@@ -362,13 +357,14 @@ def test_each_retry_carries_only_what_is_left_of_the_deadline():
     assert left == sorted(left, reverse=True) and left[-1] < left[0]
 
 
-def test_without_a_deadline_the_manager_runs_the_one_script_it_always_ran():
-    container = _Container([(1, b"Connection refused"), (0, b"200\ntext/plain\nok")])
+def test_a_caller_that_names_no_deadline_gets_the_default_one():
+    """The platform's own proxy routes: a dripping app used to hold their thread for hours."""
+    container = _Container([(0, b"200\ntext/plain\nok")])
 
     _manager(container).proxy("b-1", path="/x", timeout_seconds=5.0)
 
-    assert len(container.scripts) == 2 and container.scripts[0] == container.scripts[1]
-    assert "threading" not in container.scripts[0] and "HTTPRedirectHandler" not in container.scripts[0]
+    assert f"threading.Timer({REQUEST_WALL_CLOCK_SECONDS!r}, " in container.scripts[0]
+    assert "HTTPRedirectHandler" not in container.scripts[0]
 
 
 def test_the_follow_redirects_choice_reaches_the_script():

@@ -32,6 +32,7 @@ from app.services.service_health import ServiceCheckRunner, run_service_checks
 from app.services.status import BuildStatus, ProjectStatus
 from app.services.worker_lease import WorkerLease
 from app.services.worker_shutdown import SHUTDOWN
+from tests.fake_exec import ExecDouble
 from tests.instance_scope import TEST_INSTANCE_ID
 
 HANG_CEILING_SECONDS = 6.0
@@ -86,7 +87,7 @@ def _activate(factory, name: str = "svc", status: str = DeploymentStatus.ACTIVE)
         return deployment.id, project.id
 
 
-class FakeContainer:
+class FakeContainer(ExecDouble):
     def __init__(
         self,
         deployment_id,

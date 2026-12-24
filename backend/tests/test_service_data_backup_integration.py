@@ -264,3 +264,39 @@ def test_full_backup_sweep_creates_one_subdirectory_per_project_with_a_sortable_
     second_pass = worker.sweep_service_data_backups(db_session, docker_client=docker_client)
     assert second_pass == 0
     assert is_due(project_dir, interval_hours=24, now=datetime.now(timezone.utc)) is False
+
+
+@pytest.mark.parametrize(
+    ("lock_wait_seconds", "limit_minutes", "reason"),
+    [(1, 30, "exited 1"), (60, 2 / 60, "was ended after 2 seconds")],
+    ids=["lock-wait", "whole-dump"],
+)
+def test_a_service_that_holds_its_own_table_cannot_hold_the_worker(
+    real_service_postgres_admin_dsn, docker_client, project_id, tmp_path, monkeypatch,
+    lock_wait_seconds, limit_minutes, reason,
+):
+    """The dump used to wait for as long as the service kept the lock."""
+    import time
+
+    from app.config import settings
+    from app.services import service_data_backup
+
+    monkeypatch.setattr(service_data_backup, "LOCK_WAIT_TIMEOUT_SECONDS", lock_wait_seconds)
+    monkeypatch.setattr(settings, "service_data_backup_timeout_minutes", limit_minutes)
+    database_url = provision_project_postgres(project_id)
+    dest_path = str(tmp_path / "dump.sql")
+    with _connect(database_url) as conn:
+        conn.execute("CREATE TABLE held (id integer)")
+        conn.commit()
+        conn.execute("LOCK TABLE held IN ACCESS EXCLUSIVE MODE")
+
+        started = time.monotonic()
+        with pytest.raises(ServiceDataBackupError, match=reason):
+            dump_database(_project_identifier(project_id), docker_client=docker_client, dest_path=dest_path)
+        assert time.monotonic() - started < 15
+        assert os.listdir(tmp_path) == []
+
+    monkeypatch.undo()
+    monkeypatch.setattr(settings, "service_postgres_admin_dsn", real_service_postgres_admin_dsn)
+    dump_database(_project_identifier(project_id), docker_client=docker_client, dest_path=dest_path)
+    assert b"CREATE TABLE public.held" in open(dest_path, "rb").read()

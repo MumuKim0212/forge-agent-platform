@@ -215,3 +215,9 @@ A code review (2026-10-16) found that the decision's "on that project's deployme
 - It restarts with the daemon (`unless-stopped`), like the service container.
 - **The stored env is not evidence that the store exists.** Every deployment start re-ensures it (start a stopped one, recreate a missing one), because this ADR already made Redis a cache the platform may recreate freely (§Amendment 8's durability argument). A legacy password-less `REDIS_URL` is upgraded at the first re-ensure; this is the one sanctioned change to an issued env value.
 - Teardown identifies what it removes by a positive marker. "Has the project label but not a build id" is a description of absence, and absence matched production.
+
+## Amendment 2026-12-24 — 13. A dump has two time limits
+
+`pg_dump` first takes a shared lock on every table and waits for it. A service that holds one of its own tables in an open transaction decided for how long, and the backup sweep runs inline in the one worker (ADR 0038), so every build, deployment and rollback waited with it (measured: until the lock was released).
+
+**Decision.** A dump waits 30 seconds for a lock (`--lock-wait-timeout`) and runs at most `SERVICE_DATA_BACKUP_TIMEOUT_MINUTES` in all (default 30, 0 = no limit). `timeout` applies the second one inside the Postgres container, because Docker cannot stop an exec and a limit on the platform's side would leave `pg_dump` there with its locks. A dump that reaches a limit is a failed backup like any other: no file, one audit row, retried with the existing backoff.

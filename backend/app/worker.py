@@ -944,8 +944,8 @@ def run_iteration(
     """One worker loop tick: sweep timeouts + expired previews + stale
     deployments + service-data backups + idle projects + orphaned preview
     stores, advance an eval run, then run a single work item. Deployments are claimed before
-    builds — a deployment takes seconds while a build takes minutes, so a
-    confirm is never starved behind a long agent run. Returns the
+    builds, so a confirm or a rollback passes every QUEUED build. It still waits for the build
+    that is already running: one worker does one thing at a time (ADR 0038). Returns the
     build/deployment that was run, if any.
 
     with a `reconciler`, the timeout sweep destroys a timed-out build's sandbox, proxy

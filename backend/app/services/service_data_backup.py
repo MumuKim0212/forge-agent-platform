@@ -55,6 +55,7 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 
 from docker.errors import DockerException, NotFound
@@ -110,6 +111,11 @@ SCAN_INTERVAL = timedelta(minutes=15)
 # the ceiling, not the cadence itself: a transient failure (the container restarting) is retried
 # within minutes, and a persistent one costs one attempt and one audit row per day, not one per tick.
 RETRY_BACKOFF_BASE = timedelta(minutes=15)
+
+# A dump starts by taking a shared lock on every table, and waits for it. A service that holds one of
+# its own tables in an open transaction decided how long, and the sweep runs inline in the one worker
+# (ADR 0038): every build, deployment and rollback waited with it.
+LOCK_WAIT_TIMEOUT_SECONDS = 30
 
 # How much of pg_dump's stderr is kept for the log. Its stdout goes to the file as it arrives; its
 # stderr is only ever read by a person, and a runaway stream of it must not grow in memory either.
@@ -305,8 +311,14 @@ def dump_database(database_name: str, *, docker_client, dest_path: str) -> None:
         raise ServiceDataBackupError(f"looking up the shared Postgres container failed: {exc}") from exc
 
     admin_url = _admin_url()
+    # `timeout` runs inside the container, beside pg_dump: Docker has no way to stop an exec, so a
+    # limit on this side would leave pg_dump there with its locks.
+    limit_seconds = int(settings.service_data_backup_timeout_minutes * 60)
     cmd = [
+        "timeout",
+        str(limit_seconds),
         "pg_dump",
+        f"--lock-wait-timeout={LOCK_WAIT_TIMEOUT_SECONDS * 1000}",
         "--no-password",
         "-h",
         "127.0.0.1",
@@ -322,6 +334,7 @@ def dump_database(database_name: str, *, docker_client, dest_path: str) -> None:
     fd, tmp_path = tempfile.mkstemp(suffix=PARTIAL_FILENAME_SUFFIX, dir=dest_dir)
     try:
         with os.fdopen(fd, "wb") as tmp_file:
+            started = time.monotonic()
             try:
                 exit_code, stderr = _exec_streamed_to_file(
                     docker_client, container.id, cmd, out_file=tmp_file, environment=environment
@@ -336,6 +349,12 @@ def dump_database(database_name: str, *, docker_client, dest_path: str) -> None:
                     exit_code,
                     stderr.decode("utf-8", errors="replace"),
                 )
+                # Told by the clock: pg_dump catches the signal and exits 1, as for any failure.
+                if limit_seconds and time.monotonic() - started >= limit_seconds:
+                    raise ServiceDataBackupError(
+                        f"pg_dump for {database_name} was ended after {limit_seconds} seconds "
+                        "(SERVICE_DATA_BACKUP_TIMEOUT_MINUTES)"
+                    )
                 raise ServiceDataBackupError(f"pg_dump for {database_name} exited {exit_code}")
 
             if stderr:

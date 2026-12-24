@@ -77,7 +77,6 @@ only.
 
 from __future__ import annotations
 
-import base64
 import logging
 import time
 import uuid
@@ -88,8 +87,17 @@ from docker.types import Ulimit
 
 from app.config import settings
 from app.services import service_data
+from app.services.container_exec import (
+    HOST_GRACE_SECONDS,
+    OUTPUT_OVERHEAD_BYTES,
+    REQUEST_WALL_CLOCK_SECONDS,
+    ExecCutOff,
+    run_script,
+)
 from app.services.container_log_config import capped_log_config
 from app.services.platform_labels import Role, platform_labels
+from app.services.preview_manager import _build_proxy_exec_script, _parse_proxy_output
+from app.services.proxy_request import MAX_RESPONSE_BYTES
 from app.services.service_container_user import SERVICE_CONTAINER_USER
 
 logger = logging.getLogger("app.deploy_manager")
@@ -122,80 +130,8 @@ class DeployDataServiceError(RuntimeError):
     other failure there stays START_FAILED."""
 
 
-def _parse_proxy_output(output: bytes) -> tuple[int, bytes, str | None]:
-    """ADR 0028 layer 1: splits `_exec_http`'s stdout into
-    `(status, body, content_type)`. Same wire format and the same
-    degrade-never-raise rule as `preview_manager._parse_proxy_output` —
-    duplicated rather than shared, matching this module's existing
-    precedent of an independent copy of the `docker exec`-a-urllib-script
-    pattern (see `_exec_http` below and `PreviewManager.proxy`).
-
-    `wait_healthy` (below) never calls this — it only ever needs the first
-    line (the bare status code), so it keeps its own untouched
-    `output.partition(b"\\n")` and does not care that a second line now
-    exists."""
-    status_line, _, rest = output.partition(b"\n")
-    status = int(status_line.decode().strip())
-
-    content_type_line, sep, body = rest.partition(b"\n")
-    if not sep:
-        return status, rest, None
-    try:
-        content_type = content_type_line.decode().strip() or None
-    except UnicodeDecodeError:
-        content_type = None
-    return status, body, content_type
-
-
-def _build_proxy_exec_script(
-    url: str,
-    method: str,
-    timeout_seconds: float,
-    max_body_bytes: int | None = None,
-    body: bytes | None = None,
-    content_type: str | None = None,
-) -> str:
-    """The one-liner `container.exec_run(["python", "-c", script])` runs
-    *inside* the service container against its own loopback. ADR 0028
-    layer 1: line 1 of stdout is still the bare status code, byte-for-byte
-    unchanged (`wait_healthy` reads only that line); line 2, new, carries
-    the upstream `Content-Type` (blank when upstream sent none); everything
-    from line 3 on is the raw body. **No other upstream header is ever
-    read** — `resp.headers`/`e.headers` are touched exactly once each, both
-    times for `'Content-Type'` — so there is no code path here that could
-    forward `Set-Cookie` or anything else. Duplicated from
-    `preview_manager._build_proxy_exec_script` rather than shared, matching
-    this module's existing precedent (see `_parse_proxy_output` above);
-    extracted into its own function so `tests/test_proxy_isolation.py` can
-    run it directly (via `subprocess`, against a local test server) without
-    Docker.
-
-    `max_body_bytes`, `body` and `content_type` are exactly what
-    `preview_manager._build_proxy_exec_script` takes -- `body` becomes `data=` (base64 inside the
-    script), `content_type` is the ONE request header sent, `max_body_bytes` bounds the read. With
-    none of them the script is the one it was before."""
-    read_arg = "" if max_body_bytes is None else str(int(max_body_bytes))
-    request_args = [repr(url)]
-    imports = "import urllib.request, sys"
-    if body:
-        imports += ", base64"
-        request_args.append(f"data=base64.b64decode({base64.b64encode(body).decode('ascii')!r})")
-    if content_type is not None:
-        request_args.append(f"headers={{'Content-Type': {content_type!r}}}")
-    request_args.append(f"method={method!r}")
-    return (
-        f"{imports}\n"
-        f"req = urllib.request.Request({', '.join(request_args)})\n"
-        "try:\n"
-        f"    with urllib.request.urlopen(req, timeout={timeout_seconds}) as resp:\n"
-        "        sys.stdout.buffer.write(str(resp.status).encode() + b'\\n')\n"
-        "        sys.stdout.buffer.write((resp.headers.get('Content-Type') or '').encode() + b'\\n')\n"
-        f"        sys.stdout.buffer.write(resp.read({read_arg}))\n"
-        "except urllib.error.HTTPError as e:\n"
-        "    sys.stdout.buffer.write(str(e.code).encode() + b'\\n')\n"
-        "    sys.stdout.buffer.write((e.headers.get('Content-Type') or '').encode() + b'\\n')\n"
-        f"    sys.stdout.buffer.write(e.read({read_arg}))\n"
-    )
+# The longest one look at `/healthz` may take while a deployment waits to become healthy.
+HEALTH_PROBE_SECONDS = 10.0
 
 
 def _traefik_router_name(deployment_id: str) -> str:
@@ -571,19 +507,25 @@ class DeployManager:
         deadline = time.monotonic() + timeout
         name = self._container_name(deployment_id)
 
-        while time.monotonic() < deadline:
+        while (remaining := deadline - time.monotonic()) > 0:
             try:
                 container = self._client.containers.get(name)
                 container.reload()
                 if container.status != "running":
                     time.sleep(0.5)
                     continue
-                exit_code, output = self._exec_http(container, "GET", "/healthz")
+                exit_code, output = self._exec_http(
+                    container,
+                    "GET",
+                    "/healthz",
+                    max_body_bytes=0,  # the status is the answer
+                    wall_clock_seconds=max(1.0, min(HEALTH_PROBE_SECONDS, remaining)),
+                )
                 if exit_code == 0:
                     status_line, _, _ = output.partition(b"\n")
                     if status_line.strip() == b"200":
                         return True
-            except (NotFound, DockerException):
+            except (NotFound, DockerException, ExecCutOff):
                 pass
             time.sleep(0.5)
         return False
@@ -723,7 +665,7 @@ class DeployManager:
         method: str = "GET",
         path: str = "/",
         timeout_seconds: float = 5.0,
-        max_body_bytes: int | None = None,
+        max_body_bytes: int = MAX_RESPONSE_BYTES,
         query: str = "",
         body: bytes | None = None,
         content_type: str | None = None,
@@ -752,16 +694,19 @@ class DeployManager:
         if container.status != "running":
             raise DeployProxyError(f"service container for deployment {deployment_id} is not running")
 
-        exit_code, output = self._exec_http(
-            container,
-            method,
-            path,
-            timeout_seconds=timeout_seconds,
-            max_body_bytes=max_body_bytes,
-            query=query,
-            body=body,
-            content_type=content_type,
-        )
+        try:
+            exit_code, output = self._exec_http(
+                container,
+                method,
+                path,
+                timeout_seconds=timeout_seconds,
+                max_body_bytes=max_body_bytes,
+                query=query,
+                body=body,
+                content_type=content_type,
+            )
+        except ExecCutOff as exc:
+            raise DeployProxyError(f"service proxy exec was cut off: {exc}") from exc
         if exit_code != 0:
             raise DeployProxyError(f"service proxy exec failed (exit {exit_code}): {output!r}")
 
@@ -778,11 +723,12 @@ class DeployManager:
         path: str,
         *,
         timeout_seconds: float = 5.0,
-        max_body_bytes: int | None = None,
+        max_body_bytes: int = MAX_RESPONSE_BYTES,
         query: str = "",
         body: bytes | None = None,
         content_type: str | None = None,
-    ) -> tuple[int, bytes]:
+        wall_clock_seconds: float = REQUEST_WALL_CLOCK_SECONDS,
+    ) -> tuple[int | None, bytes]:
         """One stdlib-urllib HTTP request run *inside* the service container
         against 127.0.0.1 (same shape as `PreviewManager.proxy` /
         `ProxyContainer._exec_admin_request`; the template contract's app
@@ -791,11 +737,23 @@ class DeployManager:
         first line = status code, second line (new, ADR 0028 layer 1) = the
         upstream Content-Type (blank if none), rest = raw body bytes.
         `wait_healthy` above only ever reads the first line, so it needs no
-        change for the new second line to be safe to add here."""
+        change for the new second line to be safe to add here. Bounded in time and output on this
+        side too (`services/container_exec.py`): raises `ExecCutOff`."""
         port = settings.preview_container_port
         safe_path = path if path.startswith("/") else f"/{path}"
         url = f"http://127.0.0.1:{port}{safe_path}" + (f"?{query}" if query else "")
         script = _build_proxy_exec_script(
-            url, method, timeout_seconds, max_body_bytes, body=body, content_type=content_type
+            url,
+            method,
+            timeout_seconds,
+            max_body_bytes,
+            body=body,
+            content_type=content_type,
+            wall_clock_seconds=wall_clock_seconds,
         )
-        return container.exec_run(["python", "-c", script])
+        return run_script(
+            container,
+            script,
+            seconds=wall_clock_seconds + HOST_GRACE_SECONDS,
+            max_output_bytes=max_body_bytes + OUTPUT_OVERHEAD_BYTES,
+        )

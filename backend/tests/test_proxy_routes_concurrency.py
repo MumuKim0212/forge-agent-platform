@@ -33,6 +33,7 @@ from app.models.project import Project
 from app.services import shared_docker_client as shared_module
 from app.services.preview_manager import hash_token, issue_preview_token
 from app.services.status import BuildStatus, ProjectStatus
+from tests.fake_exec import ExecDouble
 
 BLOCK_LIMIT = 3.0  # seconds a fake upstream waits at most for the test to release it
 
@@ -160,6 +161,13 @@ def test_the_database_connection_is_given_back_before_the_upstream_call(
 # --- one Docker client ------------------------------------------------------------------------
 
 
+class _AnsweringContainer(ExecDouble):
+    status = "running"
+
+    def exec_run(self, argv):
+        return 0, b"200\ntext/html\nhello"
+
+
 class _FakeDaemon:
     """A Docker client as the managers use it: `containers.get(name)` returns a running container
     whose `exec_run` answers with the wire format of the proxy script (status line, content-type
@@ -169,8 +177,7 @@ class _FakeDaemon:
 
     def __init__(self):
         type(self).built += 1
-        container = SimpleNamespace(status="running", exec_run=lambda cmd: (0, b"200\ntext/html\nhello"))
-        self.containers = SimpleNamespace(get=lambda name: container)
+        self.containers = SimpleNamespace(get=lambda name: _AnsweringContainer())
 
 
 @pytest.fixture()

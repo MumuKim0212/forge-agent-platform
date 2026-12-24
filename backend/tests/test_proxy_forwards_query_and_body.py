@@ -42,6 +42,7 @@ from app.services.proxy_request import (
     read_bounded_body,
 )
 from app.services.status import BuildStatus, ProjectStatus
+from tests.fake_exec import ExecDouble
 
 EXPECTED_CSP = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads"
 TWO_MIB = 2 * 1024 * 1024
@@ -339,7 +340,7 @@ class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     requests_seen = 0
 
 
-class _Container:
+class _Container(ExecDouble):
     status = "running"
 
     def __init__(self) -> None:
@@ -347,11 +348,11 @@ class _Container:
         self.argv_lengths: list[int] = []
 
     def exec_run(self, cmd):
-        assert cmd[:2] == ["python", "-c"] and len(cmd) == 3  # an argv, never a shell string
-        self.scripts.append(cmd[2])
-        self.argv_lengths.append(len(cmd[2].encode()))
+        assert cmd[:3] == ["python", "-I", "-c"] and len(cmd) == 4  # an argv, never a shell string
+        self.scripts.append(cmd[3])
+        self.argv_lengths.append(len(cmd[3].encode()))
         proc = subprocess.run(
-            [sys.executable, "-"], input=cmd[2].encode(), capture_output=True, timeout=60
+            [sys.executable, "-"], input=cmd[3].encode(), capture_output=True, timeout=60
         )
         return proc.returncode, proc.stdout + proc.stderr
 

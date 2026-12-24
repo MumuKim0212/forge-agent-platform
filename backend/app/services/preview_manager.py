@@ -85,8 +85,16 @@ from docker.types import Ulimit
 
 from app.config import settings
 from app.services import preview_data
+from app.services.container_exec import (
+    HOST_GRACE_SECONDS,
+    OUTPUT_OVERHEAD_BYTES,
+    REQUEST_WALL_CLOCK_SECONDS,
+    ExecCutOff,
+    run_script,
+)
 from app.services.container_log_config import capped_log_config
 from app.services.platform_labels import LABEL_INSTANCE, Role, instance_id, platform_labels
+from app.services.proxy_request import MAX_RESPONSE_BYTES
 from app.services.service_container_user import SERVICE_CONTAINER_USER
 from app.services.status import PreviewStartFailure
 
@@ -175,7 +183,7 @@ def _build_proxy_exec_script(
     wall_clock_seconds: float | None = None,
     follow_redirects: bool = True,
 ) -> str:
-    """The one-liner `container.exec_run(["python", "-c", script])` runs
+    """The script `container_exec.run_script` runs
     *inside* the preview container against its own loopback. ADR 0028
     layer 1: line 1 of stdout is still the bare status code, byte-for-byte
     unchanged (the deploy health gate reads only that line); line 2, new,
@@ -892,11 +900,11 @@ class PreviewManager:
         method: str = "GET",
         path: str = "/",
         timeout_seconds: float = 5.0,
-        max_body_bytes: int | None = None,
+        max_body_bytes: int = MAX_RESPONSE_BYTES,
         query: str = "",
         body: bytes | None = None,
         content_type: str | None = None,
-        wall_clock_seconds: float | None = None,
+        wall_clock_seconds: float = REQUEST_WALL_CLOCK_SECONDS,
         follow_redirects: bool = True,
     ) -> tuple[int, bytes, str | None]:
         """Forwards one HTTP request into the preview container via
@@ -920,11 +928,11 @@ class PreviewManager:
         expected already percent-encoded by that route. A retry replays the same script, so a
         refused connect never delivers a body twice (the connection was never made).
 
-        `wall_clock_seconds`, when given, bounds the WHOLE call -- every exec
+        `wall_clock_seconds` bounds the WHOLE call -- every exec
         carries an in-script deadline of what is left of it, and the retry loop gives up
-        when it is spent; an exec that hit its deadline (exit 124) raises `PreviewStartError`
-        with fixed text, no output kept. `follow_redirects=False` makes a 3xx its own answer.
-        With the defaults the behaviour (and the script) is what it was."""
+        when it is spent; an exec that hit its deadline (exit 124), or that `container_exec` had to
+        cut off from this side, raises `PreviewStartError` with fixed text, no output kept.
+        `follow_redirects=False` makes a 3xx its own answer."""
         name = self._container_name(build_id)
         try:
             container = self._client.containers.get(name)
@@ -945,38 +953,44 @@ class PreviewManager:
         # "https" scheme here would just break the dev-mode proxy path.
         url = f"http://127.0.0.1:{port}{safe_path}" + (f"?{query}" if query else "")
 
-        def build_script(wall_clock: float | None) -> str:
-            return _build_proxy_exec_script(
+        def run(seconds: float) -> tuple[int | None, bytes]:
+            script = _build_proxy_exec_script(
                 url,
                 method,
                 timeout_seconds,
                 max_body_bytes,
                 body=body,
                 content_type=content_type,
-                wall_clock_seconds=wall_clock,
+                wall_clock_seconds=seconds,
                 follow_redirects=follow_redirects,
             )
+            try:
+                return run_script(
+                    container,
+                    script,
+                    seconds=seconds + HOST_GRACE_SECONDS,
+                    max_output_bytes=max_body_bytes + OUTPUT_OVERHEAD_BYTES,
+                )
+            except ExecCutOff as exc:
+                raise PreviewStartError(f"preview proxy exec was cut off: {exc}") from exc
 
         started = time.monotonic()
-        script = build_script(wall_clock_seconds)
-        exit_code, output = container.exec_run(["python", "-c", script])
+        exit_code, output = run(wall_clock_seconds)
 
         deadline = started + max(timeout_seconds, 1.0)
-        call_deadline = None if wall_clock_seconds is None else started + wall_clock_seconds
+        call_deadline = started + wall_clock_seconds
         while exit_code != 0:
-            if exit_code == WALL_CLOCK_EXIT_CODE and call_deadline is not None:
+            if exit_code == WALL_CLOCK_EXIT_CODE:
                 raise PreviewStartError("preview proxy exec ran past its wall-clock deadline")
             if b"Connection refused" not in output or time.monotonic() >= deadline:
                 raise PreviewStartError(
                     f"preview proxy exec failed (exit {exit_code}): {output!r}"
                 )
             time.sleep(0.3)
-            if call_deadline is not None:
-                remaining = call_deadline - time.monotonic()
-                if remaining <= 0:
-                    raise PreviewStartError("preview proxy exec ran past its wall-clock deadline")
-                script = build_script(remaining)
-            exit_code, output = container.exec_run(["python", "-c", script])
+            remaining = call_deadline - time.monotonic()
+            if remaining <= 0:
+                raise PreviewStartError("preview proxy exec ran past its wall-clock deadline")
+            exit_code, output = run(remaining)
 
         try:
             status, body, content_type = _parse_proxy_output(output)

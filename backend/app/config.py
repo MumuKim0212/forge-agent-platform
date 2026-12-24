@@ -963,6 +963,9 @@ class Settings(BaseSettings):
     service_data_backup_enabled: bool = True
     service_data_backup_interval_hours: int = 24
     service_data_backup_retention_days: int = 7
+    # The longest one dump may run. It runs inline in the one worker, so builds, deployments and
+    # rollbacks wait for it. 0 = no limit.
+    service_data_backup_timeout_minutes: int = Field(default=30, ge=0)
     # ADR 0023 §Amendment 4: one subdirectory per project underneath this.
     # Resolved CWD-relative with plain `os.path`, the same way
     # `template_skeleton_dir` above is actually consumed. Not committable:

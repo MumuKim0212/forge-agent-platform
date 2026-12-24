@@ -248,6 +248,7 @@ class _FakeExecApi:
         self.stderr = stderr
 
     def exec_create(self, container_id, cmd, environment=None):
+        self.cmd = cmd
         return {"Id": "fake-exec-id"}
 
     def exec_start(self, exec_id, stream=True, demux=True):
@@ -323,3 +324,15 @@ def test_dump_database_writes_the_full_dump_with_no_temp_file_left_on_success(tm
         assert f.read() == content
     names = os.listdir(project_dir)
     assert names == [os.path.basename(dest_path)]
+
+
+def test_a_dump_waits_for_locks_and_runs_only_so_long(tmp_path, monkeypatch):
+    """Both limits hold inside the container; the integration test shows them acting."""
+    monkeypatch.setattr(settings, "service_postgres_admin_dsn", FAKE_ADMIN_DSN)
+    monkeypatch.setattr(settings, "service_data_backup_timeout_minutes", 7)
+    client = _FakeDockerClient(stdout=b"--\n")
+
+    dump_database("svc_x", docker_client=client, dest_path=str(tmp_path / "x.sql"))
+
+    assert client.api.cmd[:4] == ["timeout", "420", "pg_dump", "--lock-wait-timeout=30000"]
+    assert client.api.cmd[-1] == "svc_x"
