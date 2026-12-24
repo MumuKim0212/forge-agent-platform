@@ -5,7 +5,8 @@ no longer its own.
   and says who holds it (the real `worker.main()` and the real `_acquire_worker_lease`);
 * (d) a worker that loses the lease stops claiming and exits without reaping -- at each of the
   re-check sites (before the sweeps, before the reconcile pass, before a claim) and through `main()`;
-* (e) a stop signal releases the lease, and so does any other way out of `main()`.
+* (e) a stop signal releases the lease; any other way out of `main()` ends the heartbeat and leaves
+  the lease to go stale, which is how a dead worker is noticed.
 (f), `deploy._activate` as a compare-and-set, is `test_deploy_activate_cas.py`.
 
 The lease runs on a real SQLite file (two sessions are two connections, as the loop and the
@@ -319,7 +320,7 @@ def test_start_up_recovery_does_not_run_without_the_lease(lease_db, monkeypatch)
     assert reconciler.calls == 0
 
 
-# -- (e) the lease is released ----------------------------------------------------------------------
+# -- (e) the lease at the end of the worker --------------------------------------------------------
 
 
 def _heartbeat_threads():
@@ -361,7 +362,8 @@ class _StopLoop(BaseException):
     pass
 
 
-def test_any_other_way_out_of_main_releases_the_lease_too(lease_db, monkeypatch):
+def test_any_other_way_out_of_main_leaves_the_lease_to_go_stale(lease_db, monkeypatch):
+    """Freed, it would read as "stopped on purpose" and nobody would be told (ADR 0038 Amendment)."""
     executor = Executor()
     _drive_main(monkeypatch, lease_db, executor, Spy())
     monkeypatch.setattr(worker, "run_iteration", lambda *a, **k: (_ for _ in ()).throw(_StopLoop()))
@@ -369,5 +371,5 @@ def test_any_other_way_out_of_main_releases_the_lease_too(lease_db, monkeypatch)
     with pytest.raises(_StopLoop):
         worker.main()
 
-    assert _lease_row(lease_db).holder_id is None
+    assert _lease_row(lease_db).holder_id is not None
     assert _heartbeat_threads() == []
