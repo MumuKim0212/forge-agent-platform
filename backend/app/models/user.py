@@ -59,5 +59,9 @@ class User(IdMixin, CreatedAtMixin, Base):
     # shape as `role` above — no enum, no migration
     # surprise later.
     status: Mapped[str] = mapped_column(default=AccountStatus.ACTIVE)
+    # ADR 0022 §Amendment 2026-12-24: the number a session cookie of this user has to carry to be
+    # accepted (`deps._user_from_session`). A password change raises it, which ends every session
+    # issued before (`services/signup._end_sessions`). Not in any response schema.
+    session_version: Mapped[int] = mapped_column(default=0)
 
     team: Mapped[Team | None] = relationship(back_populates="members")

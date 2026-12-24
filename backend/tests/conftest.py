@@ -757,6 +757,7 @@ def pre_constraint_db(tmp_path):
         conn.exec_driver_sql("ALTER TABLE builds ADD COLUMN repair_routes JSON")
         for column in ("base_ref", "merged_ref"):
             conn.exec_driver_sql(f"ALTER TABLE builds ADD COLUMN {column} VARCHAR")
+        conn.exec_driver_sql("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
         # `projects.kind` is NOT NULL, so a column added after the fact needs a default.
         conn.exec_driver_sql("ALTER TABLE projects ADD COLUMN kind VARCHAR NOT NULL DEFAULT 'normal'")
     session = sessionmaker(autocommit=False, autoflush=False, bind=engine)()

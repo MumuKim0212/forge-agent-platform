@@ -2,8 +2,8 @@
 
 Two signed cookies, no server-side store and **no session table**:
 
-- the **session cookie** (`forge_session`, `__Host-forge_session` in prod) carries the platform user id, an
-  issued-at, and an absolute expiry. `role` is deliberately *not* in it — it
+- the **session cookie** (`forge_session`, `__Host-forge_session` in prod) carries the platform user id, the
+  user's session number, an issued-at, and an absolute expiry. `role` is deliberately *not* in it — it
   is read from the DB on every request, so a demotion takes effect on the
   user's next request instead of at session expiry (spec: authorization
   state must not be cacheable in a cookie the platform cannot revoke).
@@ -15,10 +15,13 @@ Both are HMAC-SHA256 signed with `session_signing_secret`, over a payload
 that includes a purpose label — a login-state cookie can therefore never be
 replayed as a session cookie even though one key signs both.
 
-Accepted limit: a stateless cookie cannot be
+Accepted limit: one single cookie cannot be
 invalidated server-side, so logout clears the browser's copy only and a
-leaked cookie stays valid until its absolute expiry. A session table is the
-fix if server-side revocation is ever required.
+leaked cookie stays valid until it expires or its user's password is changed.
+That ends *all* sessions of the user: the cookie carries `User.session_version`
+as it was at login, the request compares the two, and a password change raises
+the row's (ADR 0022 §Amendment 2026-12-24). A session table is the
+fix if ending one session among several is ever required.
 """
 
 from __future__ import annotations
@@ -80,6 +83,7 @@ class SessionError(RuntimeError):
 @dataclass(frozen=True)
 class SessionPayload:
     user_id: str
+    version: int
     issued_at: int
     absolute_expires_at: int
 
@@ -154,20 +158,27 @@ def _now() -> int:
 # --- session cookie ---------------------------------------------------------
 
 
-def issue_session(user_id: str, *, now: int | None = None) -> str:
+def issue_session(user_id: str, *, version: int, now: int | None = None) -> str:
+    """`version` is the user's `session_version`. No default: a login that forgot it would hand out a
+    cookie that is refused on the next request, and only for users who once changed their password."""
     now = now if now is not None else _now()
     absolute = now + int(settings.session_absolute_max_days * 86400)
-    return _seal(_SESSION_PURPOSE, {"uid": user_id, "iat": now, "exp": absolute})
+    return _seal(_SESSION_PURPOSE, {"uid": user_id, "ver": version, "iat": now, "exp": absolute})
 
 
 def refresh_session(payload: SessionPayload, *, now: int | None = None) -> str:
     """Slide the idle window without moving the absolute cap: a new
     issued-at, the *same* `exp` (re-authentication is
-    required after the cap regardless of activity)."""
+    required after the cap regardless of activity) and the same `ver`."""
     now = now if now is not None else _now()
     return _seal(
         _SESSION_PURPOSE,
-        {"uid": payload.user_id, "iat": now, "exp": payload.absolute_expires_at},
+        {
+            "uid": payload.user_id,
+            "ver": payload.version,
+            "iat": now,
+            "exp": payload.absolute_expires_at,
+        },
     )
 
 
@@ -176,6 +187,8 @@ def verify_session(raw: str | None, *, now: int | None = None) -> SessionPayload
     try:
         session = SessionPayload(
             user_id=str(payload["uid"]),
+            # A cookie from before the number existed: 0, what every row started with.
+            version=int(payload.get("ver", 0)),
             issued_at=int(payload["iat"]),
             absolute_expires_at=int(payload["exp"]),
         )

@@ -467,6 +467,20 @@ def test_a_session_for_a_deleted_user_is_401(client, db_session, oidc_mode, idp)
     assert client.get("/api/users/me").status_code == 401
 
 
+def test_a_login_carries_the_users_current_session_number(client, db_session, oidc_mode, idp):
+    """Nothing raises it in this mode today (there is no password); an account that once had one
+    must still be able to sign in."""
+    _complete_login(client)
+    user = db_session.query(User).filter_by(oidc_sub="idp-sub-1").one()
+    user.session_version = 2
+    db_session.commit()
+    assert client.get("/api/users/me").status_code == 401
+
+    _complete_login(client)
+
+    assert client.get("/api/users/me").status_code == 200
+
+
 def test_idle_expiry_slides_on_activity(client, oidc_mode, idp, monkeypatch):
     """The seam re-issues the cookie once the current one is stale, which is
     what makes the 8h idle window sliding rather than fixed. The absolute cap

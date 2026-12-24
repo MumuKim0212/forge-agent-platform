@@ -52,6 +52,13 @@ from app.services.signup import (
 router = APIRouter(tags=["local-accounts"])
 
 
+def _sign_in(response: Response, user_id: str, version: int) -> None:
+    """Gives the browser a session cookie with the user's current `session_version`."""
+    platform_session.set_session_cookie(
+        response, platform_session.issue_session(user_id, version=version)
+    )
+
+
 def _generic_login_failure() -> HTTPException:
     """**One** generic message for unknown email, wrong
     password, and `password_hash IS NULL` — distinguishing them tells an
@@ -150,7 +157,7 @@ def local_login(body: LocalLoginInput, response: Response, db: Session = Depends
         raise _generic_login_failure()
 
     login_lockout.record_success(user.id)
-    platform_session.set_session_cookie(response, platform_session.issue_session(user.id))
+    _sign_in(response, user.id, user.session_version)
     return user
 
 
@@ -160,9 +167,12 @@ def local_login(body: LocalLoginInput, response: Response, db: Session = Depends
 @router.post("/auth/password", status_code=204)
 def change_password(
     body: ChangePasswordInput,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> None:
+    """Ends every session of the user, a stolen one included; the browser
+    that made the change gets a new one and stays signed in."""
     ok = change_own_password(
         db,
         user=current_user,
@@ -171,7 +181,9 @@ def change_password(
     )
     if not ok:
         raise HTTPException(status_code=400, detail="current password is incorrect")
+    version = current_user.session_version  # read before the commit: see `signup._end_sessions`
     db.commit()
+    _sign_in(response, current_user.id, version)
 
 
 # --- admin: the signup-approval surface ----
@@ -273,10 +285,16 @@ def deactivate_user_endpoint(
 def admin_set_password_endpoint(
     user_id: str,
     body: AdminSetPasswordInput,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(Role.ADMIN)),
 ) -> None:
+    """Ends every session of the target. An admin who sets their own password
+    here stays signed in in this browser, as in `change_password`."""
     target = _get_target_user_or_404(db, user_id)
     target.password_hash = hash_password(body.password)
     admin_set_password(db, actor_id=current_user.id, target=target)
+    version = target.session_version
     db.commit()
+    if target.id == current_user.id:
+        _sign_in(response, target.id, version)

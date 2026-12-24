@@ -234,7 +234,7 @@ def oidc_callback(
     db.commit()
 
     response = RedirectResponse(login_state.next_path, status_code=302)
-    platform_session.set_session_cookie(response, platform_session.issue_session(user.id))
+    platform_session.set_session_cookie(response, platform_session.issue_session(user.id, version=user.session_version))
     platform_session.clear_login_state_cookie(response)
     return response
 

@@ -92,6 +92,11 @@ def _user_from_session(request: Request, response: Response, db: Session) -> Use
     if not is_active(user.status):
         raise HTTPException(status_code=401, detail="Account is not active")
 
+    # The password was changed after this session was issued (`User.session_version`): whoever holds
+    # the cookie has to know the new one.
+    if session.version != user.session_version:
+        raise HTTPException(status_code=401, detail="Session ended by a password change")
+
     # `role` is read from this fresh DB row, never from the cookie — a
     # demotion applies from the next request on.
     if should_refresh_session(session):

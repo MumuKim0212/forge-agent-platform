@@ -168,13 +168,27 @@ def deactivate_user(db: Session, *, actor_id: str, target: User) -> None:
     )
 
 
+def _end_sessions(db: Session, user: User) -> None:
+    """Every session `user` has stops at its next request: the cookies carry the old number
+    (`deps._user_from_session`; ADR 0022 §Amendment 2026-12-24). Called by whatever replaces a
+    password.
+
+    The database does the adding, so two changes at the same moment are two steps, and the flush makes
+    `user.session_version` this change's own number -- the one to put into a new cookie. After the
+    commit it could already be the next change's."""
+    user.session_version = User.session_version + 1
+    db.flush()
+
+
 def admin_set_password(db: Session, *, actor_id: str, target: User) -> None:
-    """The audited half of an admin-set password: the caller (router)
+    """The audited half of an admin-set password, which also ends the
+    target's sessions: the caller (router)
     already computed the new hash and assigned it to `target.password_hash`
     before calling this -- kept out of this function's own signature and
     out of the audit metadata so nothing here can accidentally end up
     logging the plaintext (spec: "every admin-set password is audited
     (actor, target -- never the value)")."""
+    _end_sessions(db, target)
     write_audit_log(
         db,
         actor_id=actor_id,
@@ -191,11 +205,12 @@ def change_own_password(
     `current_password` doesn't match the row's hash -- the router maps that
     to a 400 rather than this function raising, since a wrong current
     password is an expected, user-triggerable outcome, not a programming
-    error."""
+    error. A change ends every session of the user, the caller's included."""
     if not verify_password(current_password, user.password_hash):
         return False
 
     user.password_hash = hash_password(new_password)
+    _end_sessions(db, user)
     write_audit_log(
         db,
         actor_id=user.id,

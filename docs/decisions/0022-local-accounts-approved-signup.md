@@ -105,3 +105,15 @@ Preserves the audit trail and prevents re-request spam on the same email (`User.
 ## Note 2026-11-12: operator email exists
 
 A later decision adds SMTP for operator notices. §8 still holds for users: self-service password reset is not built and needs its own decision.
+
+## Amendment 2026-12-24: a password change ends the sessions issued before it
+
+§2 reused the session cookie as it was, and a signed cookie with no table behind it cannot be taken back. So the one thing a person does after losing a laptop or noticing a stranger in their account, changing the password, left every session running for up to 7 days, the stranger's included. An admin's reset did the same; only deactivating the account helped.
+
+**Decision.** `User.session_version`, an integer that starts at 0, travels in the cookie (`ver`) and is compared with the row on every request, next to `status` (§7). A mismatch is `401`. Replacing a password adds 1, whether the user or an admin does it. The browser that made the change gets a new cookie in the same response and stays signed in; every other one has to log in again.
+
+- Still no session table: the number ends all sessions of a user, never one among several. Logout clears the browser's own copy, as before.
+- Not a timestamp. The cookie's `iat` counts whole seconds and moves with activity, so "issued before the change" would leave a session alive that was refreshed in the same second.
+- The database does the adding, so two changes at the same moment are two steps.
+- A cookie from before the upgrade carries no number and is read as 0, what every row starts with: the upgrade signs nobody out.
+- An `oidc` account has no password here and stays at 0. Ending its sessions early still takes a new `SESSION_SIGNING_SECRET`, which ends everybody's.

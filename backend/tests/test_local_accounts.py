@@ -25,11 +25,14 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
 from app.db import get_db
 from app.main import create_app
 from app.models.audit import AuditLog
+from app.models.base import Base
 from app.models.user import User
 from app.seed import SEED_USERS
 from app.services import login_lockout, passwords, platform_session
@@ -37,6 +40,7 @@ from app.services.account_status import ALL_STATUSES, AccountStatus
 from app.services.local_bootstrap import ensure_local_bootstrap_admin
 from app.services.passwords import verify_password
 from app.services.roles import Role
+from app.services.signup import change_own_password
 
 BOOTSTRAP_EMAIL = "bootstrap-admin@example.com"
 BOOTSTRAP_PASSWORD = "correct horse battery staple"  # 27 chars, not "admin"
@@ -831,6 +835,118 @@ def test_user_can_change_their_own_password(local_client, db_session):
     assert _login(local_client, "tara@example.com", "original-password").status_code == 401
 
 
+# --- a password change ends the sessions issued before it (ADR 0022 Amendment 2026-12-24) ---
+
+NEW_PASSWORD = "a-new-password-123"
+
+
+def _same_cookies_elsewhere(client) -> TestClient:
+    """Another browser that holds a copy of this one's cookies."""
+    return TestClient(client.app, cookies=dict(client.cookies))
+
+
+def _probe(client) -> int:
+    return client.get("/api/users/me").status_code
+
+
+@pytest.mark.parametrize("refresh_after", [300, 0], ids=["fresh cookie", "cookie due for a refresh"])
+def test_a_password_change_ends_every_other_session_and_keeps_this_browser_signed_in(
+    local_client, monkeypatch, refresh_after
+):
+    """With a cookie due for a refresh the request sets it twice, the old number first; and the copy
+    has been refreshed on its own by then, which must not save it."""
+    monkeypatch.setattr(platform_session, "SESSION_REFRESH_AFTER_SECONDS", refresh_after)
+    _login(local_client, BOOTSTRAP_EMAIL, BOOTSTRAP_PASSWORD)
+    copy = _same_cookies_elsewhere(local_client)
+    assert _probe(copy) == 200
+
+    refused = local_client.post(
+        "/api/auth/password", json={"current_password": "not-it", "new_password": NEW_PASSWORD}
+    )
+    assert refused.status_code == 400
+    assert _probe(copy) == 200  # nothing was changed, so nobody is signed out
+
+    changed = local_client.post(
+        "/api/auth/password", json={"current_password": BOOTSTRAP_PASSWORD, "new_password": NEW_PASSWORD}
+    )
+    assert changed.status_code == 204
+
+    ended = copy.get("/api/users/me")
+    assert (ended.status_code, ended.json()["detail"]) == (401, "Session ended by a password change")
+    assert _probe(local_client) == 200
+
+    elsewhere = TestClient(local_client.app)
+    assert _login(elsewhere, BOOTSTRAP_EMAIL, NEW_PASSWORD).status_code == 200
+    assert _probe(elsewhere) == 200  # a new login carries the current number
+    assert _probe(local_client) == 200  # and ends nothing
+
+
+def test_an_admin_set_password_ends_the_targets_sessions_and_no_others(local_client, db_session):
+    _signup(local_client, email="vic@example.com", password="original-password")
+    vic = db_session.query(User).filter(User.email == "vic@example.com").first()
+    vic.status = AccountStatus.ACTIVE
+    db_session.commit()
+    signed_in = TestClient(local_client.app)
+    _login(signed_in, "vic@example.com", "original-password")
+    assert _probe(signed_in) == 200
+    _login(local_client, BOOTSTRAP_EMAIL, BOOTSTRAP_PASSWORD)
+
+    answer = local_client.post(f"/api/admin/users/{vic.id}/password", json={"password": NEW_PASSWORD})
+
+    assert answer.status_code == 204
+    assert "set-cookie" not in answer.headers  # the admin is not handed a session of the target
+    assert _probe(signed_in) == 401
+    assert local_client.get("/api/users/me").json()["email"] == BOOTSTRAP_EMAIL
+
+
+def test_an_admin_who_resets_their_own_password_stays_signed_in_only_here(local_client, bootstrap_admin):
+    _login(local_client, BOOTSTRAP_EMAIL, BOOTSTRAP_PASSWORD)
+    copy = _same_cookies_elsewhere(local_client)
+
+    answer = local_client.post(
+        f"/api/admin/users/{bootstrap_admin.id}/password", json={"password": NEW_PASSWORD}
+    )
+
+    assert answer.status_code == 204
+    assert (_probe(copy), _probe(local_client)) == (401, 200)
+
+
+def test_a_session_from_before_the_upgrade_works_until_the_password_changes(local_client, bootstrap_admin):
+    now = int(time.time())
+    old = platform_session._seal(
+        platform_session._SESSION_PURPOSE, {"uid": bootstrap_admin.id, "iat": now, "exp": now + 3600}
+    )
+    browser = TestClient(local_client.app, cookies={platform_session.session_cookie_name(): old})
+    assert _probe(browser) == 200
+
+    _login(local_client, BOOTSTRAP_EMAIL, BOOTSTRAP_PASSWORD)
+    local_client.post(
+        "/api/auth/password", json={"current_password": BOOTSTRAP_PASSWORD, "new_password": NEW_PASSWORD}
+    )
+
+    assert _probe(browser) == 401
+
+
+def test_two_password_changes_at_the_same_moment_are_two_steps(tmp_path):
+    """Both read the row before either wrote. Counted in Python the second would repeat the first's
+    number, and the session the first change handed out would outlive the second."""
+    engine = create_engine(f"sqlite:///{(tmp_path / 'two.db').as_posix()}")
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(autoflush=False, bind=engine)
+    with sessions() as db:
+        db.add(User(id="u", name="u", email="u@example.com", password_hash=passwords.hash_password("first-one")))
+        db.commit()
+    numbers = []
+    with sessions() as one, sessions() as two:
+        rows = [(db, db.get(User, "u")) for db in (one, two)]
+        for db, user in rows:
+            assert change_own_password(db, user=user, current_password="first-one", new_password="second-one")
+            numbers.append(user.session_version)
+            db.commit()
+    engine.dispose()
+    assert numbers == [1, 2]
+
+
 def test_every_admin_transition_is_audited_with_actor_and_old_new_values(local_client, db_session):
     _signup(local_client, email="uma@example.com")
     uma = db_session.query(User).filter(User.email == "uma@example.com").first()
@@ -1329,7 +1445,7 @@ def _open_route(route, local_client, db_session, bootstrap_admin) -> str:
     is under test and dozens of them would only slow the suite."""
     path = ECHO_TESTED_ROUTES[route][0]
     if route in ("own-change", "admin-set"):
-        cookie = platform_session.issue_session(bootstrap_admin.id)
+        cookie = platform_session.issue_session(bootstrap_admin.id, version=0)
         local_client.cookies.set(platform_session.session_cookie_name(), cookie)
     if route == "admin-set":
         target = db_session.query(User).filter(User.id != bootstrap_admin.id, User.role == Role.REQUESTER).first()

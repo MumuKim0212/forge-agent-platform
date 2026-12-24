@@ -287,7 +287,7 @@ def _signed_in_user(db_session) -> tuple[User, str]:
     user = User(email="ada@example.test", name="Ada", role=Role.REQUESTER)
     db_session.add(user)
     db_session.commit()
-    return user, platform_session.issue_session(user.id)
+    return user, platform_session.issue_session(user.id, version=0)
 
 
 def test_a_bare_forge_session_cookie_sent_to_a_prod_instance_is_ignored(

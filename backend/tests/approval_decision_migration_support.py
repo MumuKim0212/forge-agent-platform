@@ -120,6 +120,7 @@ def run_data_scenario(url: str) -> None:
             conn.exec_driver_sql("ALTER TABLE builds ADD COLUMN repair_routes JSON")
             for column in ("base_ref", "merged_ref"):
                 conn.exec_driver_sql(f"ALTER TABLE builds ADD COLUMN {column} VARCHAR")
+            conn.exec_driver_sql("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
         ids = seed_rows(engine)
         r1, r2, r3, r4 = ids["requests"]
 
