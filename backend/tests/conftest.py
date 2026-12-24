@@ -276,6 +276,9 @@ class _NoLease:
     def release(self) -> bool:
         return True
 
+    def abandon(self) -> None:
+        return None
+
 
 @pytest.fixture(autouse=True)
 def _worker_lease_is_a_stub(monkeypatch):

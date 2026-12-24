@@ -276,13 +276,22 @@ class WorkerLease:
 
     # -- let go ----------------------------------------------------------------------------
 
+    def _end_heartbeat(self) -> None:
+        self._stop.set()
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout=5.0)
+
+    def abandon(self) -> None:
+        """An end nobody asked for (a lost lease, an error): ends the heartbeat and leaves the row,
+        so that the lease goes stale. A freed row reads as "stopped on purpose", and the operators
+        are told of a dead worker by a stale one (`notifications.WorkerDownDetector`)."""
+        self._end_heartbeat()
+
     def release(self) -> bool:
         """Graceful stop: ends the heartbeat, then frees the row so the next worker starts at
         once. True when the row was ours and is now free. Never raises: a worker that cannot
         release is stopping anyway, and its lease goes stale."""
-        self._stop.set()
-        if self._thread is not None and self._thread is not threading.current_thread():
-            self._thread.join(timeout=5.0)
+        self._end_heartbeat()
         try:
             freed = self._execute(
                 update(WorkerLeaseRow)

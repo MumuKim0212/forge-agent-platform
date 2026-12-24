@@ -1307,10 +1307,18 @@ def main() -> None:
     # before anything that assumes this is the only worker -- the executor and
     # the probes below create labelled objects, then recovery, the reconciler and the claims.
     lease = _acquire_worker_lease()
+    # ADR 0038 §Decision 5: only a requested stop frees the lease (`_serve` returns, or a Ctrl+C
+    # came before it handled signals). After a lost lease or an error it goes stale instead: that is
+    # how the operators hear that the worker is gone.
     try:
         _serve(lease)
-    finally:
-        lease.release()  # every way out: a stop, a lost lease, an error
+    except KeyboardInterrupt:
+        lease.release()
+        raise
+    except BaseException:
+        lease.abandon()
+        raise
+    lease.release()
 
 
 def _serve(lease: WorkerLease) -> None:
@@ -1394,8 +1402,8 @@ def _serve(lease: WorkerLease) -> None:
         # own teardown on the way here; the worker simply ends (exit status 0).
         logger.info("worker stopped on signal %s", SHUTDOWN.signum)
     except LeaseLost as exc:
-        # another worker has the lease, so this one does no more claiming, sweeping or
-        # reaping. Exit status 1; `main()`'s `finally` releases nothing (the row is not ours).
+        # the lease is another worker's, or stale and free for one to take, so this one does no more
+        # claiming, sweeping or reaping. Exit status 1; `main()` leaves the row as it is.
         logger.error("worker lost its lease and is stopping without further work: %s", exc)
         raise
     finally:

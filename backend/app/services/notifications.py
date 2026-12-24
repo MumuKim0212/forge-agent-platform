@@ -15,8 +15,10 @@ is won by a conditional UPDATE on the row's `state` (rows matched = 1), so with 
 processes, or a worker and an API both reporting, exactly one announces it, and a restart that finds
 the same state sends nothing. Down fires once; recovery fires once (only for an episode that WAS
 announced); a new down after recovery is announced only after `notify_cooldown_seconds` since the
-last announcement. The state is committed before delivery, so a crash in between loses a notice
-rather than repeating one (best-effort).
+last announcement -- at once if that has passed, else as soon as it has and the subject is still
+down. So whoever watches a subject reports its state on EVERY check, not only on a change: a second
+"down" is news when the first one was held back. The state is committed before delivery, so a crash
+in between loses a notice rather than repeating one (best-effort).
 
 **Delivery never fails anything else.** `report` and `send_test_message` catch everything; real
 delivery happens on one daemon thread of its own (`_Sender`), so a slow or dead receiver delays only
@@ -445,9 +447,9 @@ def _claim_transition(
                 return None
             return down_kind
         key = (NotificationState.family == family, NotificationState.subject == subject)
+        last = _aware(row.last_down_notified_at) if row.last_down_notified_at else None
+        announce = last is None or now - last >= cooldown
         if row.state == UP and not healthy:
-            last = _aware(row.last_down_notified_at) if row.last_down_notified_at else None
-            announce = last is None or now - last >= cooldown
             values = {"state": DOWN, "changed_at": now, "down_notified": announce}
             if announce:
                 values["last_down_notified_at"] = now
@@ -456,6 +458,15 @@ def _claim_transition(
             ).rowcount
             db.commit()
             return down_kind if (won == 1 and announce) else None
+        if row.state == DOWN and not healthy and not row.down_notified and announce:
+            # It went down inside the cooldown, so nobody was told, and it has outlasted it.
+            won = db.execute(
+                update(NotificationState)
+                .where(*key, NotificationState.state == DOWN, NotificationState.down_notified.is_(False))
+                .values(down_notified=True, last_down_notified_at=now)
+            ).rowcount
+            db.commit()
+            return down_kind if won == 1 else None
         if row.state == DOWN and healthy:
             announced = bool(row.down_notified)
             won = db.execute(

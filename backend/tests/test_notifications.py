@@ -21,15 +21,17 @@ import pytest
 from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app import worker
 from app.config import settings
 from app.models.base import Base
+from app.models.deployment import Deployment, DeploymentStatus
 from app.models.notification import NotificationChannelStatus, NotificationState
 from app.models.project import Project
 from app.models.worker_lease import SINGLETON_ID as LEASE_ROW_ID, WorkerLease as WorkerLeaseRow
 from app.seed import seed
 from app.services import host_disk, notifications, service_health
 from app.services.service_health import run_service_checks
-from app.services.worker_lease import STALE_AFTER_SECONDS, WorkerLease
+from app.services.worker_lease import STALE_AFTER_SECONDS, LeaseLost, WorkerLease
 from tests.notify_servers import SmtpSink, WebhookReceiver, make_certificate
 from tests.test_service_health import FakeClient, FakeContainer, _activate
 
@@ -443,6 +445,44 @@ def test_a_new_down_after_the_cooldown_is_announced_again(monkeypatch, webhook, 
     ]
 
 
+def test_an_outage_that_began_inside_the_cooldown_is_announced_once_it_is_over(monkeypatch, webhook, factory):
+    """It used to stay silent for as long as it lasted: the first "down" was held back, and every
+    later one was "no change"."""
+    receiver = webhook()
+    _use_webhook(monkeypatch, receiver)
+    t0 = datetime(2026, 11, 15, 9, 0, tzinfo=timezone.utc)
+    _report(factory, False, now=t0)
+    _report(factory, True, now=t0 + timedelta(minutes=1))
+    assert _report(factory, False, now=t0 + timedelta(minutes=5)) is None
+
+    said = [_report(factory, False, now=t0 + timedelta(minutes=m)) for m in (6, 59, 60, 61, 600)]
+
+    assert said == [None, None, "worker_down", None, None]
+    assert _report(factory, True, now=t0 + timedelta(hours=11)) == "worker_recovered"
+    assert notifications.flush()
+    assert [b["kind"] for b in _bodies(receiver)] == [
+        "worker_down", "worker_recovered", "worker_down", "worker_recovered",
+    ]
+
+
+def test_the_cooldown_runs_from_the_late_announcement(monkeypatch, webhook, factory):
+    """An outage announced late is the last announcement like any other: a flap right after it is
+    held back for a whole cooldown again."""
+    _use_webhook(monkeypatch, webhook())
+    t0 = datetime(2026, 11, 15, 9, 0, tzinfo=timezone.utc)
+    _report(factory, False, now=t0)
+    _report(factory, True, now=t0 + timedelta(minutes=1))
+    _report(factory, False, now=t0 + timedelta(minutes=5))
+    assert _report(factory, False, now=t0 + timedelta(minutes=90)) == "worker_down"
+    assert _report(factory, True, now=t0 + timedelta(minutes=91)) == "worker_recovered"
+
+    assert _report(factory, False, now=t0 + timedelta(minutes=92)) is None
+    assert _report(factory, False, now=t0 + timedelta(minutes=149)) is None
+    assert _report(factory, False, now=t0 + timedelta(minutes=150)) == "worker_down"
+    assert notifications.flush()
+
+
+
 def test_a_restart_that_finds_the_same_state_sends_nothing(monkeypatch, webhook, tmp_path, engine):
     receiver = webhook()
     _use_webhook(monkeypatch, receiver)
@@ -515,6 +555,86 @@ def test_a_service_that_keeps_failing_is_announced_once(monkeypatch, webhook, fa
 
     assert notifications.flush()
     assert len(receiver.requests) == 1
+
+
+def _end_cooldown(factory) -> None:
+    """As if the last announcement had been made two hours ago."""
+    with factory() as db:
+        db.execute(
+            update(NotificationState).values(
+                last_down_notified_at=datetime.now(timezone.utc) - timedelta(hours=2)
+            )
+        )
+        db.commit()
+
+
+def test_a_service_that_fails_again_inside_the_cooldown_is_announced_by_a_later_check(
+    monkeypatch, webhook, factory
+):
+    """Through the checker: it has to say "still down" for the held-back notice to be sent."""
+    receiver = webhook()
+    _use_webhook(monkeypatch, receiver)
+    deployment_id, _project_id = _activate(factory, "lunch-ideas")
+    down, up = FakeContainer(deployment_id, status="exited"), FakeContainer(deployment_id)
+    for container in (down, up, down, down):
+        _service_pass(factory, deployment_id, container)
+    assert notifications.flush()
+    assert [b["kind"] for b in _bodies(receiver)] == ["service_unhealthy", "service_recovered"]
+
+    _end_cooldown(factory)
+    for _ in range(3):
+        _service_pass(factory, deployment_id, down)
+
+    assert notifications.flush()
+    assert [b["kind"] for b in _bodies(receiver)][2:] == ["service_unhealthy"]
+
+
+def test_a_redeployment_ends_the_outage_and_the_next_one_is_announced(monkeypatch, webhook, factory):
+    """The usual way to mend a service. The new deployment has a health record of its own that was
+    never unhealthy, so nothing "recovered" -- and the project stayed down in the notifications, which
+    made every later outage of it "no change"."""
+    receiver = webhook()
+    _use_webhook(monkeypatch, receiver)
+    broken, project_id = _activate(factory, "lunch-ideas")
+    _service_pass(factory, broken, FakeContainer(broken, status="exited"))
+
+    with factory() as db:
+        old = db.get(Deployment, broken)
+        old.status = DeploymentStatus.SUPERSEDED
+        fixed = Deployment(
+            project_id=project_id, build_id=old.build_id, confirmed_by_id=old.confirmed_by_id,
+            status=DeploymentStatus.ACTIVE,
+        )
+        db.add(fixed)
+        db.commit()
+        fixed_id = fixed.id
+    _service_pass(factory, fixed_id, FakeContainer(fixed_id))
+    _end_cooldown(factory)
+    _service_pass(factory, fixed_id, FakeContainer(fixed_id, status="exited"))
+
+    assert notifications.flush()
+    assert [b["kind"] for b in _bodies(receiver)] == [
+        "service_unhealthy", "service_recovered", "service_unhealthy",
+    ]
+
+
+def test_a_failure_below_the_threshold_is_neither_down_nor_recovered(monkeypatch, webhook, factory):
+    """The new deployment of a project that is down in the notifications fails its first check: not
+    a recovery, although its own record still says healthy."""
+    monkeypatch.setattr(settings, "service_check_failure_threshold", 3)
+    receiver = webhook()
+    _use_webhook(monkeypatch, receiver)
+    deployment_id, project_id = _activate(factory, "lunch-ideas")
+    with factory() as db:
+        db.add(NotificationState(family="service", subject=f"service:{project_id}", state="DOWN",
+                                 changed_at=datetime.now(timezone.utc), down_notified=True))
+        db.commit()
+
+    for _ in range(2):
+        _service_pass(factory, deployment_id, FakeContainer(deployment_id, status="exited"))
+
+    assert notifications.flush()
+    assert receiver.requests == []
 
 
 def test_an_inconclusive_check_announces_nothing(monkeypatch, webhook, factory):
@@ -646,6 +766,58 @@ def test_a_graceful_release_and_a_never_held_lease_say_nothing(monkeypatch, webh
     assert receiver.requests == []
 
 
+@pytest.mark.parametrize(
+    "ending, exits, freed",
+    [
+        (None, None, True),  # `_serve` returned: a requested stop
+        (KeyboardInterrupt(), KeyboardInterrupt, True),
+        (LeaseLost("this worker's lease heartbeat is 75s old"), LeaseLost, False),
+        (RuntimeError("a defect"), RuntimeError, False),
+    ],
+    ids=["requested stop", "ctrl-c", "lost lease", "error"],
+)
+def test_a_worker_that_ends_by_itself_is_announced_and_one_that_was_stopped_is_not(
+    monkeypatch, webhook, factory, ending, exits, freed
+):
+    """The real `worker.main()` over a real lease. It used to free the lease on every way out, and a
+    freed lease reads as a stop on purpose: a worker that had died of a lost lease or an error was
+    never announced."""
+    receiver = webhook()
+    _use_webhook(monkeypatch, receiver)
+    monkeypatch.setattr(worker, "assert_schema_at_head", lambda engine: None)
+    monkeypatch.setattr(worker, "_bind_instance_id", lambda: "forge-test")
+    monkeypatch.setattr(worker, "verify_container_runtimes", lambda: [])
+    leases = []
+
+    def acquire():
+        lease = _lease(factory)
+        lease.start_heartbeat()
+        leases.append(lease)
+        return lease
+
+    def serve(lease):
+        if ending is not None:
+            raise ending
+
+    monkeypatch.setattr(worker, "_acquire_worker_lease", acquire)
+    monkeypatch.setattr(worker, "_serve", serve)
+
+    if exits is None:
+        worker.main()
+    else:
+        with pytest.raises(exits):
+            worker.main()
+
+    [lease] = leases
+    assert not lease._thread.is_alive(), "a beat after the end would keep the lease looking held"
+    with factory() as db:
+        assert (db.get(WorkerLeaseRow, LEASE_ROW_ID).holder_id is None) is freed
+    _age_lease(factory, STALE_AFTER_SECONDS + 1)
+    said = notifications.WorkerDownDetector(factory).run_cycle()
+    assert said == (None if freed else "worker_down")
+    assert notifications.flush()
+
+
 class _BarrierSession(Session):
     """Holds every reader of a notification row until all the racers have read it."""
 
@@ -742,6 +914,14 @@ def test_a_claim_made_from_a_stale_view_of_a_down_transition_announces_nothing(m
 
     assert first == "worker_down"
     assert again is None  # the row is DOWN now: the UPDATE matches nothing
+
+
+def test_a_held_back_outage_claimed_from_a_stale_view_announces_nothing(monkeypatch, engine):
+    first, again = _stale_claim(engine, monkeypatch, stale_state="DOWN", first_healthy=False,
+                                again_healthy=False, down_notified=False)
+
+    assert first == "worker_down"
+    assert again is None
 
 
 def test_a_claim_made_from_a_stale_view_of_a_recovery_announces_nothing(monkeypatch, engine):

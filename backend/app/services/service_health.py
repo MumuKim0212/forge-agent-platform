@@ -221,9 +221,15 @@ def _observe(
 
 def _apply(
     db: Session, row: ServiceHealthCheck, obs: Observation, now: datetime, threshold: int
-) -> str | None:
-    """Applies one observation. Returns the audited transition (`AUDIT_UNHEALTHY` / `AUDIT_RECOVERED`)
-    or None; the caller announces it after the commit."""
+) -> bool | None:
+    """Applies one observation, with an audit entry when the service turned unhealthy or recovered.
+    Returns what the operators should hear about it, for the caller to report after the commit: True
+    for a passed check, False for a failed one of a service that counts as unhealthy, None when it
+    says neither (a check that could not be made, a failure below the threshold).
+
+    That is the state and not the change of it. A change is not enough for the notifications: an
+    outage held back by their cooldown is announced by a later check, and a deployment that replaces
+    an unhealthy one starts a row of its own, so nothing in it ever "recovers"."""
     row.last_checked_at = now
     if obs.restart_count is not None:
         row.last_restart_count = obs.restart_count  # one increase fails one check, not every later one
@@ -246,8 +252,7 @@ def _apply(
                 target=f"project:{row.project_id}",
                 metadata={"deployment_id": row.deployment_id},
             )
-            return AUDIT_RECOVERED
-        return None
+        return True
     if row.consecutive_failures == 0:
         row.failing_since = now
     row.consecutive_failures += 1
@@ -268,8 +273,7 @@ def _apply(
                 "consecutive_failures": row.consecutive_failures,
             },
         )
-        return AUDIT_UNHEALTHY
-    return None
+    return False if row.state == ServiceState.UNHEALTHY else None
 
 
 def _row_for(db: Session, deployment_id: str, project_id: str, now: datetime) -> ServiceHealthCheck:
@@ -346,9 +350,9 @@ def _run_service_checks(db, *, client, client_factory, now, in_flight, rotation,
 
 
 def _announce(db: Session, project_id: str, *, healthy: bool) -> None:
-    """the transition the audit row records, told to the operators. After the commit, on its
-    own session; `notifications.report` never raises, and the name lookup is guarded the same way,
-    so nothing here can fail the pass."""
+    """the service's state, for the operators: `notifications.report` decides whether it is news.
+    After the commit, on its own session; `report` never raises, and the name lookup is guarded the
+    same way, so nothing here can fail the pass."""
     try:
         if not notifications.any_channel_configured():
             return
@@ -412,11 +416,11 @@ def _check_all(db, *, client, client_factory, moment, in_flight, rotation, clock
             obs = Observation(FailureKind.CONTAINER_MISSING)
         else:
             obs = _observe(deployment_id, containers[deployment_id], row.last_restart_count, exec_timeout, in_flight)
-        transition = _apply(db, row, obs, moment, threshold)
+        healthy = _apply(db, row, obs, moment, threshold)
         checked += 1
         db.commit()  # one service at a time: a later hang or failure loses nothing already decided
-        if transition is not None:
-            _announce(db, project_id, healthy=transition == AUDIT_RECOVERED)
+        if healthy is not None:
+            _announce(db, project_id, healthy=healthy)
     rotation["start"] = start + checked
     db.commit()
     return checked

@@ -42,3 +42,9 @@ Nothing enforces the single worker. An audit on 2026-10-26 found:
   - The lease is per installation (the platform DB), not per host. Two checkouts on one daemon have two DBs and two instance ids (ADR 0037 rule 2), so each has its own lease.
   - A restored DB backup carries an old lease row. It is stale by construction, so it is taken over.
   - Moving to N workers supersedes rules 2 and 4 with per-row leases.
+
+## Amendment 2026-12-24 — only a requested stop releases the lease
+
+§Decision 5 gives the lease back on a graceful stop. The code did it on every way out, a lost lease and an unexpected error included. A free lease reads as "stopped on purpose", so the check that tells the operators of a dead worker (it looks for a stale lease) stayed silent about exactly the ends nobody had asked for.
+
+**Decision.** A requested stop (SIGTERM, Ctrl+C) frees the lease. Any other end stops the heartbeat and leaves the row, which goes stale. The cost is the one §Consequences names for a hard kill: the next worker waits up to 60 seconds before it starts.
