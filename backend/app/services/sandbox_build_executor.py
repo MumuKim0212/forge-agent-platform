@@ -181,7 +181,13 @@ from app.services.protected_paths import (
     refuse_schema_changes,
     restore_protected_paths,
 )
-from app.services.publish import PublishError, git_env, publish_build, run_git_process
+from app.services.publish import (
+    PublishError,
+    git_env,
+    publish_build,
+    run_git_process,
+    write_neutral_attributes,
+)
 from app.services.sandbox_runner import SandboxRunner
 from app.services.service_entrypoint import EntrypointUndeterminable, missing_entrypoint
 from app.services.status import BuildFailureReason, PreviewStartFailure, ProjectKind
@@ -1458,6 +1464,10 @@ class SandboxBuildExecutor:
                 ) from None  # never chain: the argv carries the (token-bearing) clone URL
 
         _run(["git", "clone", "--no-checkout", clone_url, workspace_dir], cwd=None)
+        # The tree is agent-written, its `.gitattributes` included, and this git runs on the
+        # host: a checkout would convert files and run the host's filter drivers (git-lfs makes
+        # requests to the address the tree's `.lfsconfig` names). Same bytes in, same bytes out.
+        write_neutral_attributes(os.path.join(workspace_dir, ".git"))
         _run(["git", "checkout", "--detach", ref], cwd=workspace_dir)
 
         def _clear_readonly(func, path, _exc_info):

@@ -92,6 +92,46 @@ def test_modify_build_stages_from_confirmed_ref(db_session, seeded_ids, local_re
     assert build.base_ref == sha  # ADR 0009 §Amendment 2026-12-24: what a confirm checks
 
 
+def test_staging_hands_the_build_the_committed_bytes_whatever_the_attributes_say(
+    db_session, seeded_ids, tmp_path, monkeypatch
+):
+    """ADR 0032 §Amendment 2026-12-24. The confirmed tree is agent-written, `.gitattributes`
+    included, and a checkout applies it: it rewrote files and ran the host's filter drivers (with
+    git-lfs, a request from the platform host to an address the tree names)."""
+    ran = tmp_path / "the-host-ran-a-filter"
+    config = tmp_path / "gitconfig"
+    config.write_text(
+        f'[core]\n\tautocrlf = true\n[filter "host-driver"]\n\tsmudge = "touch \'{ran.as_posix()}\'; tr a-z A-Z"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    committed = {
+        ".gitattributes": b"*.py working-tree-encoding=UTF-16 ident\n*.txt text eol=crlf\n*.dat filter=host-driver\n",
+        "app/main.py": b"print('hi')  # $Id$\n",
+        "app/notes.txt": b"one\ntwo\n",
+        "app/model.dat": b"payload\n",
+        "app/no-attribute.html": b"<p>\n</p>\n",  # only the host's autocrlf would touch it
+    }
+    repo = tmp_path / "origin"
+    (repo / "app").mkdir(parents=True)
+    _git(["init"], repo)
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("* -text -filter -ident -working-tree-encoding\n")
+    for name, content in committed.items():
+        (repo / name).write_bytes(content)
+    _git(["add", "-A"], repo)
+    _git(["-c", "user.name=t", "-c", "user.email=a@b.c", "commit", "-m", "confirmed state"], repo)
+    _, build = _make_project_and_build(db_session, seeded_ids, confirmed_ref="HEAD")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    _make_executor(LocalRepoProvider(str(repo)))._stage_workspace(build, str(workspace))
+
+    assert {name: (workspace / name).read_bytes() for name in committed} == committed
+    assert not ran.exists()
+
+
 @pytest.mark.parametrize("unset_ref", [None, ""], ids=["null", "empty-string"])
 def test_modify_build_without_confirmed_ref_is_refused_not_staged_empty(
     db_session, seeded_ids, tmp_path, unset_ref

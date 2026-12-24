@@ -230,7 +230,7 @@ def test_the_check_passes_for_an_index_that_is_the_workspace_bytes(tmp_path, att
     repo_dir = tmp_path / "repo"
     repo_dir.mkdir()
     git_dir = init_platform_repo(str(repo_dir))
-    publish_module._write_neutral_attributes(git_dir)
+    publish_module.write_neutral_attributes(git_dir)
     subprocess.run(
         ["git", "--git-dir", git_dir, "--work-tree", str(workspace), "add", "-f", "-A"],
         cwd=workspace, check=True, capture_output=True,
@@ -244,7 +244,7 @@ def test_publish_pushes_nothing_when_the_staged_bytes_are_not_the_workspace(tmp_
     """With the neutralising step switched off, plain `add` rewrites content under each lever and
     the check -- the only thing left -- refuses: nothing is pushed, no pull request is opened. A
     check that only compared file lists would let every one of these through."""
-    monkeypatch.setattr(publish_module, "_write_neutral_attributes", lambda git_dir: None)
+    monkeypatch.setattr(publish_module, "write_neutral_attributes", lambda git_dir: None)
     workspace = tmp_path / "workspace"
     _write_bytes_tree(workspace, _lever_tree(lever))
     provider = LocalGitProvider(root=str(tmp_path / "git-root"))
@@ -275,7 +275,7 @@ def test_a_link_in_the_tree_is_compared_by_its_target(tmp_path, attribute_host):
     repo_dir = tmp_path / "repo"
     repo_dir.mkdir()
     git_dir = init_platform_repo(str(repo_dir))
-    publish_module._write_neutral_attributes(git_dir)
+    publish_module.write_neutral_attributes(git_dir)
     subprocess.run(
         ["git", "--git-dir", git_dir, "--work-tree", str(workspace), "add", "-f", "-A"],
         cwd=workspace, check=True, capture_output=True,

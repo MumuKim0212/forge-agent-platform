@@ -309,7 +309,8 @@ def _workspace_files(workspace_dir: str) -> set[str]:
 
 
 # ADR 0032 §Amendment 2026-10-28: what `$GIT_DIR/info/attributes` says while publish adds
-# the tree. Every attribute through which `git add` rewrites content is UNSET for every path.
+# the tree, and (§Amendment 2026-12-24) while a modify build checks the confirmed tree out.
+# Every attribute through which `git add` or a checkout rewrites content is UNSET for every path.
 # `info/attributes` outranks every other source (the tree's own `.gitattributes` at any depth,
 # `core.attributesFile`, the system file), and a line of it that names an attribute with a minus
 # sign wins over any value another source gave it, a macro included. What each one does on `add`:
@@ -323,9 +324,10 @@ def _workspace_files(workspace_dir: str) -> set[str]:
 _NEUTRAL_ATTRIBUTES = "* -text -filter -ident -working-tree-encoding\n"
 
 
-def _write_neutral_attributes(git_dir: str) -> None:
+def write_neutral_attributes(git_dir: str) -> None:
     """Replaces `$GIT_DIR/info/attributes` -- which a host's `init.templateDir` can have filled --
-    with `_NEUTRAL_ATTRIBUTES`, so that `git add` commits the bytes of every file as they are."""
+    with `_NEUTRAL_ATTRIBUTES`, so that `git add` commits the bytes of every file as they are and a
+    checkout writes them as they were committed, running no filter driver of the host."""
     info_dir = os.path.join(git_dir, "info")
     os.makedirs(info_dir, exist_ok=True)
     with open(os.path.join(info_dir, "attributes"), "w", encoding="utf-8", newline="\n") as handle:
@@ -400,7 +402,7 @@ def _assert_index_is_the_workspace(*, git_dir: str, workspace_dir: str) -> None:
     platform-authored text -- when a file is missing from the index, the index holds an
     entry the directory does not, or an entry's blob is not the file's bytes.
 
-    `add -f -A` already makes ignore rules irrelevant and `_write_neutral_attributes` makes
+    `add -f -A` already makes ignore rules irrelevant and `write_neutral_attributes` makes
     attributes and `core.autocrlf` irrelevant; this is what is left to catch anything else that
     keeps a path out of the commit, puts one in it or changes what is stored: a name git refuses,
     an embedded repository (a directory holding its own `.git` is recorded as ONE entry, not its
@@ -466,7 +468,7 @@ def commit_workspace(
     # image is built from the raw file. `info/attributes` is therefore replaced with one line that
     # unsets each of those for every path (`_NEUTRAL_ATTRIBUTES`); the agent's `.gitattributes`
     # is still committed as a file, it just has no effect here. The check below compares bytes.
-    _write_neutral_attributes(git_dir)
+    write_neutral_attributes(git_dir)
     _run_git([*tree, "add", "-f", "-A"], cwd=workspace_dir)
     _assert_index_is_the_workspace(git_dir=git_dir, workspace_dir=workspace_dir)
     # An empty commit is allowed: a modify-type build that produced no net diff
