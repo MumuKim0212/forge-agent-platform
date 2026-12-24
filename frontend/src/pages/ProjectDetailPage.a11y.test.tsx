@@ -42,9 +42,6 @@ vi.mock("../context/IdentityContext", () => ({
 const getMock = vi.mocked(projectsApi.get);
 const unarchiveMock = vi.mocked(projectsApi.unarchive);
 
-/** Opts in to the router's v7 behaviour, which only silences its console warning here. */
-const FUTURE = { v7_startTransition: true, v7_relativeSplatPath: true };
-
 const BLOCKED: DeployControls = {
   confirmable_build_id: null,
   confirm_blocked_reason: "PROJECT_ARCHIVED",
@@ -94,7 +91,7 @@ beforeEach(() => {
 
 function tree() {
   return (
-    <MemoryRouter initialEntries={["/projects/p1"]} future={FUTURE}>
+    <MemoryRouter initialEntries={["/projects/p1"]}>
       <Routes>
         <Route path="/projects/:id" element={<ProjectDetailPage />} />
       </Routes>

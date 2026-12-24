@@ -40,9 +40,6 @@ vi.mock("../context/IdentityContext", () => ({
   }),
 }));
 
-/** Opts in to the router's v7 behaviour, which only silences its console warning here. */
-const FUTURE = { v7_startTransition: true, v7_relativeSplatPath: true };
-
 const PROJECT = {
   id: "p1",
   name: "휴가 도구",
@@ -104,7 +101,7 @@ async function expectQuietWhileTypingPastLimit(control: HTMLElement, atLimit: (u
 describe("the length-limited fields stay quiet while the user types past the limit", () => {
   it("RequestIntakePage: the project name", async () => {
     render(
-      <MemoryRouter future={FUTURE}>
+      <MemoryRouter>
         <RequestIntakePage />
       </MemoryRouter>,
     );
@@ -118,7 +115,7 @@ describe("the length-limited fields stay quiet while the user types past the lim
 
   it("RequestIntakePage: the request text", async () => {
     render(
-      <MemoryRouter future={FUTURE}>
+      <MemoryRouter>
         <RequestIntakePage />
       </MemoryRouter>,
     );
@@ -132,7 +129,7 @@ describe("the length-limited fields stay quiet while the user types past the lim
 
   it("ProjectDetailPage: the change request", async () => {
     render(
-      <MemoryRouter initialEntries={["/projects/p1"]} future={FUTURE}>
+      <MemoryRouter initialEntries={["/projects/p1"]}>
         <Routes>
           <Route path="/projects/:id" element={<ProjectDetailPage />} />
         </Routes>
@@ -153,7 +150,7 @@ describe("the length-limited fields stay quiet while the user types past the lim
 describe("the signup form's field errors answer a submit, so each is an alert and its control's description", () => {
   it("shows four alerts after an empty submit, each describing the control it belongs to", async () => {
     render(
-      <MemoryRouter future={FUTURE}>
+      <MemoryRouter>
         <SignupRequestPage />
       </MemoryRouter>,
     );

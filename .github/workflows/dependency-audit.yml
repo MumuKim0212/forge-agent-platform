@@ -1,0 +1,76 @@
+name: Dependency audit
+
+# Asks whether a version we run has a published security advisory:
+# backend/constraints.txt (what CI, production and the proxy image install) against the
+# Python advisory databases, and frontend/package-lock.json against npm's.
+#
+# Its own workflow, not a step of ci.yml: an advisory published overnight says something
+# about the versions, not about the commit someone happens to push that morning, and it
+# must not turn that push red. It runs weekly, on demand, and on a change to the files
+# that name the versions.
+#
+# A red run means: bump the package it names. backend/constraints.txt is regenerated, not
+# edited (its header says how); the frontend is `npm audit fix`, or a new major by hand.
+#
+# GitHub only runs `schedule` triggers from the DEFAULT branch, and disables them after 60
+# days without repository activity (re-enable in the Actions tab).
+
+"on":
+  schedule:
+    # Mondays 06:00 UTC, an hour after the drift job.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - "backend/constraints.txt"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+  pull_request:
+    paths:
+      - "backend/constraints.txt"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend pins (pip-audit)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: pip-audit
+        # `--no-deps --disable-pip`: the file already names every package with its exact version,
+        # so nothing is resolved and nothing we ship is installed to check it.
+        working-directory: backend
+        run: |
+          python -m pip install --quiet "pip-audit==2.10.1"
+          pip-audit --no-deps --disable-pip -r constraints.txt
+
+  frontend:
+    name: Frontend lockfile (npm audit)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+
+      - name: npm audit
+        # Reads the lockfile; nothing is installed. The build and test tools count too: they run
+        # on developers' machines and in CI. `high` and above fail, the rest is printed.
+        working-directory: frontend
+        run: npm audit --audit-level=high
