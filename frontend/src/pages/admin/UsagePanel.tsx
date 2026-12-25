@@ -9,7 +9,6 @@ import { useLoaderOnChange } from "../../loading/useLoader";
 import { Alert } from "../../components/ui/Alert";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
-import { Input } from "../../components/ui/Input";
 import { Panel } from "../../components/ui/Panel";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
@@ -21,6 +20,7 @@ import { visibleControls } from "../../components/ui/visibleControls";
 import { formatDateTime } from "../../components/formatTime";
 import type { PlatformUsage, SubjectUsage, UsageReport } from "../../types/api";
 import { CostDashboardSection } from "./CostDashboardSection";
+import { QuotaDialog } from "./QuotaDialog";
 import { panelErrorMessage } from "./panelError";
 import {
   LimitSource,
@@ -30,11 +30,6 @@ import {
   formatUsd,
   isUnattributedLine,
   limitDisplay,
-  parseQuotaInput,
-  quotaApplyLabel,
-  quotaApplyText,
-  quotaInputLabel,
-  quotaInputValue,
   recentMonths,
   spendDisplay,
 } from "./usageDisplay";
@@ -170,10 +165,9 @@ export function UsagePanel() {
   const mayEditQuota = canEditQuota(currentUser);
 
   const [month, setMonth] = useState<string>("");
-  const [overrides, setOverrides] = useState<Record<string, string>>({});
-  const [quotaError, setQuotaError] = useState<string | null>(null);
+  /** Whose limit the window is open for. */
+  const [editing, setEditing] = useState<{ kind: string; subjectId: string; line: SubjectUsage } | null>(null);
   const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
   // Bumped by the refresh button so the cost dashboard section re-reads with the rest.
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -192,47 +186,26 @@ export function UsagePanel() {
   const userReport = usage.data?.userReport ?? null;
   const names = usage.data?.names ?? {};
 
-  async function applyQuota(kind: string, subjectId: string) {
-    const parsed = parseQuotaInput(overrides[subjectId] ?? "");
-    setQuotaError(null);
+  async function saveQuota(kind: string, subjectId: string, value: number | null) {
     setQuotaNotice(null);
-
-    if (parsed.kind === "invalid") {
-      // Refused client-side with the reason next to the field. The backend
-      // refuses it too (`services/usage.set_monthly_quota`) — this is not the
-      // only check.
-      setQuotaError(parsed.reason);
-      return;
-    }
-
-    const value = parsed.kind === "clear" ? null : parsed.value;
-    setSaving(subjectId);
-    try {
-      const updated =
-        kind === UsageSubjectKind.PROJECT
-          ? await usageApi.setProjectQuota(subjectId, { monthly_quota_usd: value })
-          : await usageApi.setUserQuota(subjectId, { monthly_quota_usd: value });
-      setQuotaNotice(
-        value === null
-          ? `${names[subjectId] ?? subjectId}의 개별 지정을 해제했습니다. 이제 ${QUOTA_WORDING.defaultLabel} ${formatUsd(updated.effective_limit_usd)}가 적용됩니다.`
-          : `${names[subjectId] ?? subjectId}의 한도를 ${formatUsd(updated.effective_limit_usd)}로 지정했습니다.`,
-      );
-      // The refreshed figures replace the old ones in place; the quota the operator just set
-      // is on the row it was typed on, so the table is not cleared for it.
-      await usage.reload({ keepData: true });
-    } catch (err) {
-      setQuotaError(panelErrorMessage(err, "한도 변경에 실패했습니다."));
-    } finally {
-      setSaving(null);
-    }
+    const updated =
+      kind === UsageSubjectKind.PROJECT
+        ? await usageApi.setProjectQuota(subjectId, { monthly_quota_usd: value })
+        : await usageApi.setUserQuota(subjectId, { monthly_quota_usd: value });
+    setQuotaNotice(
+      value === null
+        ? `${names[subjectId] ?? subjectId}의 개별 지정을 해제했습니다. 이제 ${QUOTA_WORDING.defaultLabel} ${formatUsd(updated.effective_limit_usd)}가 적용됩니다.`
+        : `${names[subjectId] ?? subjectId}의 한도를 ${formatUsd(updated.effective_limit_usd)}로 지정했습니다.`,
+    );
+    // The refreshed figures replace the old ones in place; the quota the operator just set
+    // is on the row it was opened from, so the table is not cleared for it.
+    void usage.reload({ keepData: true });
   }
 
   function rows(report: UsageReport, kind: string) {
     return report.subjects.map((line) => {
       const unattributed = isUnattributedLine(line);
       const subjectId = line.subject_id;
-      // The row's name as the first cell shows it: what the quota controls below are named for.
-      const rowName = subjectId === null ? "" : (names[subjectId] ?? subjectId);
       return (
         <Table.Row
           key={subjectId ?? "unattributed"}
@@ -256,46 +229,29 @@ export function UsagePanel() {
             <Spend line={line} />
           </Table.Cell>
           <Table.Cell>{line.build_count}</Table.Cell>
-          <Table.Cell className="whitespace-nowrap">
-            <Limit line={line} />
+          {/* As wide as its content: the button stays beside the limit it changes. */}
+          <Table.Cell className="w-px whitespace-nowrap">
+            {mayEditQuota && subjectId !== null ? (
+              <div className="flex justify-between gap-3">
+                <Limit line={line} />
+                {/* Named for its row: a list of buttons that all say 변경 tells nobody whose limit it is. */}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="-my-1.5"
+                  aria-label={`${names[subjectId] ?? subjectId} 한도 변경`}
+                  onClick={() => setEditing({ kind, subjectId, line })}
+                >
+                  변경
+                </Button>
+              </div>
+            ) : (
+              <Limit line={line} />
+            )}
           </Table.Cell>
           <Table.Cell className="whitespace-nowrap">
             <Breach inBreach={line.in_breach} />
           </Table.Cell>
-          {mayEditQuota && (
-            <Table.Cell>
-              {unattributed || subjectId === null ? (
-                <span className="text-xs text-slate-500 dark:text-slate-400">{QUOTA_WORDING.noLimit}</span>
-              ) : (
-                <div className="-my-1.5 flex items-center gap-2">
-                  {/* Input is w-full, so its width comes from this box; shrink-0 keeps the panel's
-                      padding from squeezing it (the table's own scroller takes the overflow). */}
-                  <div className="w-28 shrink-0">
-                    <Input
-                      compact
-                      value={overrides[subjectId] ?? ""}
-                      onChange={(e) => setOverrides({ ...overrides, [subjectId]: e.target.value })}
-                      placeholder={
-                        line.limit_source === LimitSource.OVERRIDE
-                          ? quotaInputValue(line.effective_limit_usd)
-                          : "비우면 기본값"
-                      }
-                      aria-label={quotaInputLabel(rowName)}
-                    />
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    busy={saving === subjectId}
-                    aria-label={quotaApplyLabel(rowName, saving === subjectId)}
-                    onClick={() => applyQuota(kind, subjectId)}
-                  >
-                    {quotaApplyText(saving === subjectId)}
-                  </Button>
-                </div>
-              )}
-            </Table.Cell>
-          )}
         </Table.Row>
       );
     });
@@ -379,11 +335,6 @@ export function UsagePanel() {
 
       <CostDashboardSection month={month} reloadToken={reloadToken} />
 
-      {quotaError && (
-        <Alert variant="error" live className="mt-3">
-          {quotaError}
-        </Alert>
-      )}
       {quotaNotice && (
         <Alert variant="success" live className="mt-3">
           {quotaNotice}
@@ -397,9 +348,7 @@ export function UsagePanel() {
           headingLevel={3}
           className="mt-4"
         >
-          <UsageTable mayEditQuota={mayEditQuota} subjectLabel="프로젝트">
-            {rows(projectReport, UsageSubjectKind.PROJECT)}
-          </UsageTable>
+          <UsageTable subjectLabel="프로젝트">{rows(projectReport, UsageSubjectKind.PROJECT)}</UsageTable>
         </Panel>
       )}
 
@@ -410,24 +359,24 @@ export function UsagePanel() {
           headingLevel={3}
           className="mt-4"
         >
-          <UsageTable mayEditQuota={mayEditQuota} subjectLabel="사용자">
-            {rows(userReport, UsageSubjectKind.USER)}
-          </UsageTable>
+          <UsageTable subjectLabel="사용자">{rows(userReport, UsageSubjectKind.USER)}</UsageTable>
         </Panel>
+      )}
+
+      {editing && summary && (
+        <QuotaDialog
+          subjectName={names[editing.subjectId] ?? editing.subjectId}
+          override={editing.line.limit_source === LimitSource.OVERRIDE ? editing.line.effective_limit_usd : null}
+          defaultLimit={summary.default_limit_usd}
+          onSave={(value) => saveQuota(editing.kind, editing.subjectId, value)}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );
 }
 
-function UsageTable({
-  subjectLabel,
-  mayEditQuota,
-  children,
-}: {
-  subjectLabel: string;
-  mayEditQuota: boolean;
-  children: ReactNode;
-}) {
+function UsageTable({ subjectLabel, children }: { subjectLabel: string; children: ReactNode }) {
   return (
     <Table className="mt-3">
       <Table.Head>
@@ -437,7 +386,6 @@ function UsageTable({
           <Table.HeaderCell>빌드</Table.HeaderCell>
           <Table.HeaderCell>월 한도 (출처)</Table.HeaderCell>
           <Table.HeaderCell>상태</Table.HeaderCell>
-          {mayEditQuota && <Table.HeaderCell>개별 지정 (비우면 해제)</Table.HeaderCell>}
         </Table.Row>
       </Table.Head>
       <Table.Body>{children}</Table.Body>

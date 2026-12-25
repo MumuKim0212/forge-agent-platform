@@ -21,9 +21,6 @@ import {
   isUnattributedLine,
   limitDisplay,
   parseQuotaInput,
-  quotaApplyLabel,
-  quotaApplyText,
-  quotaInputLabel,
   quotaInputValue,
   recentMonths,
   spendDisplay,
@@ -263,28 +260,5 @@ describe("recentMonths", () => {
 
   it("includes the current month first", () => {
     expect(recentMonths(new Date("2026-07-31T23:59:59Z"), 1)).toEqual(["2026-07"]);
-  });
-});
-
-describe("per-row control names", () => {
-  // Literals on the expected side. The names are what a screen reader reads and what a voice command
-  // says: the subject first, then what the control is.
-  it("names a quota input for its subject, unit included", () => {
-    expect(quotaInputLabel("알파")).toBe("알파 월 한도(USD)");
-  });
-
-  it("names the apply button for its subject, ending in its visible word", () => {
-    expect(quotaApplyLabel("알파", false)).toBe("알파 적용");
-    expect(quotaApplyText(false)).toBe("적용");
-  });
-
-  it("follows the button's text while a quota is being saved, so the name never hides what is shown", () => {
-    expect(quotaApplyText(true)).toBe("저장 중...");
-    expect(quotaApplyLabel("알파", true)).toBe("알파 저장 중...");
-  });
-
-  it("gives two subjects two different names", () => {
-    expect(quotaInputLabel("알파")).not.toBe(quotaInputLabel("베타"));
-    expect(quotaApplyLabel("알파", false)).not.toBe(quotaApplyLabel("베타", false));
   });
 });

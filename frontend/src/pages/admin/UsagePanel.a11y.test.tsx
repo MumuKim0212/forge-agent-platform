@@ -1,20 +1,22 @@
 // @vitest-environment jsdom
 /**
- * ADR 0021 §Amendment 2026-08-30: the quota controls of the usage tab are named per row.
- * Before, every input was `월 한도(USD)` and every button `적용`, so a screen reader's list of
- * controls, or a voice command, could not tell which project's or user's quota a control changed.
- * Scope is the accessible name only: which control belongs to whom, not the copy around it.
+ * ADR 0021 §Amendment 2026-08-30: the quota controls of the usage tab are named per row, so a screen
+ * reader's list of controls, or a voice command, can tell whose quota a control changes; and the window
+ * they open, by what a person does in it. Where the focus goes is the browser's own `<dialog>` and is not
+ * in jsdom.
  *
  * The api modules and the identity hook are mocked; the cost dashboard under the table is stubbed
  * out (it has its own loader and nothing to say about these controls).
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../../api/client";
 import { projectsApi } from "../../api/projects";
 import { usageApi } from "../../api/usage";
 import { usersApi } from "../../api/users";
-import type { PlatformUsage, Project, SubjectUsage, UsageReport, User } from "../../types/api";
+import type { PlatformUsage, Project, Quota, SubjectUsage, UsageReport, User } from "../../types/api";
 import { UsagePanel } from "./UsagePanel";
 
 vi.mock("../../api/usage", () => ({
@@ -58,6 +60,15 @@ const SUMMARY: PlatformUsage = {
   users_in_breach: [],
 };
 
+// jsdom has the element but neither of the two methods the window uses.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+  this.dispatchEvent(new Event("close"));
+};
+
 beforeEach(() => {
   vi.mocked(usageApi.summary).mockReset().mockResolvedValue(SUMMARY);
   vi.mocked(usageApi.projects)
@@ -70,6 +81,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ window: WINDOW, subjects: [line("user", "u-1")] } as UsageReport);
   vi.mocked(usageApi.setProjectQuota).mockReset();
+  vi.mocked(usageApi.setUserQuota).mockReset();
   vi.mocked(projectsApi.list)
     .mockReset()
     .mockResolvedValue([
@@ -81,53 +93,122 @@ beforeEach(() => {
     .mockResolvedValue([{ id: "u-1", name: "홍길동" }] as User[]);
 });
 
+/** The row's button, which is also the sign that the tables have loaded. */
+const changeButton = (name: string) => screen.findByRole("button", { name: `${name} 한도 변경` });
+
+/** The window opened from that button. */
+async function openWindow(name: string) {
+  await userEvent.click(await changeButton(name));
+  const dialog = screen.getByRole("dialog", { name: `월 한도 변경 ${name}` });
+  return { dialog, field: within(dialog).getByRole("textbox", { name: "월 한도(USD)" }) };
+}
+
 describe("UsagePanel: every quota control is named for its row", () => {
-  it("names each limit input for its subject, and no two share a name", async () => {
+  it("names each button for its subject, and the name still contains the visible word", async () => {
     render(<UsagePanel />);
-
-    expect(await screen.findByRole("textbox", { name: "알파 월 한도(USD)" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "베타 월 한도(USD)" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "홍길동 월 한도(USD)" })).toBeInTheDocument();
-
-    const names = screen.getAllByRole("textbox").map((box) => box.getAttribute("aria-label"));
-    expect(names).toHaveLength(3);
-    expect(new Set(names).size).toBe(names.length);
-  });
-
-  it("names each apply button for its subject, and the name still contains the visible word", async () => {
-    render(<UsagePanel />);
-    await screen.findByRole("textbox", { name: "알파 월 한도(USD)" });
-
-    for (const name of ["알파 적용", "베타 적용", "홍길동 적용"]) {
-      expect(screen.getByRole("button", { name }), name).toHaveTextContent("적용");
+    for (const name of ["알파", "베타", "홍길동"]) {
+      expect(await changeButton(name), name).toHaveTextContent("변경");
     }
-    const applyNames = screen
-      .getAllByRole("button")
-      .map((button) => button.getAttribute("aria-label"))
-      .filter((label): label is string => label !== null && label.endsWith("적용"));
-    expect(applyNames).toHaveLength(3);
-    expect(new Set(applyNames).size).toBe(applyNames.length);
-  });
-
-  it("keeps the name and the visible text in step while a quota is being saved", async () => {
-    vi.mocked(usageApi.setProjectQuota).mockReturnValue(new Promise(() => {}));
-    render(<UsagePanel />);
-    fireEvent.click(await screen.findByRole("button", { name: "알파 적용" }));
-
-    const saving = await screen.findByRole("button", { name: "알파 저장 중..." });
-    expect(saving).toHaveTextContent("저장 중...");
-    // The other rows keep their own names.
-    expect(screen.getByRole("button", { name: "베타 적용" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /한도 변경$/ })).toHaveLength(3);
+    // No row carries a field of its own.
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("gives the unattributed line no quota control to name", async () => {
     render(<UsagePanel />);
-    await screen.findByRole("textbox", { name: "알파 월 한도(USD)" });
+    await changeButton("알파");
 
     const unattributed = screen.getAllByRole("row").find((row) => row.textContent?.includes("미귀속"));
     expect(unattributed).toBeDefined();
     expect(within(unattributed as HTMLElement).queryByRole("button")).toBeNull();
-    expect(within(unattributed as HTMLElement).queryByRole("textbox")).toBeNull();
+  });
+});
+
+describe("UsagePanel: the window that changes a limit", () => {
+  beforeEach(() => {
+    vi.mocked(usageApi.projects).mockResolvedValue({
+      window: WINDOW,
+      subjects: [
+        line("project", "p-a"),
+        { ...line("project", "p-b"), effective_limit_usd: 0, limit_source: "override" },
+      ],
+    } as UsageReport);
+  });
+
+  it("shows the subject's own limit, 0 included, and an empty field while the default applies", async () => {
+    render(<UsagePanel />);
+    const own = await openWindow("베타");
+    expect(own.field).toHaveValue("0");
+    await userEvent.click(within(own.dialog).getByRole("button", { name: "취소" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const inherited = await openWindow("알파");
+    expect(inherited.field).toHaveValue("");
+    expect(inherited.field).toHaveAccessibleDescription("비워 두면 전역 기본값 $10.00를 따릅니다.");
+  });
+
+  it("saves the limit, closes, and reads the tables again", async () => {
+    vi.mocked(usageApi.setUserQuota).mockResolvedValue({ effective_limit_usd: 12.5 } as Quota);
+    render(<UsagePanel />);
+    const { field } = await openWindow("홍길동");
+    await userEvent.type(field, "12.5{Enter}");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("홍길동의 한도를 $12.50로 지정했습니다.");
+    expect(usageApi.setUserQuota).toHaveBeenCalledExactlyOnceWith("u-1", { monthly_quota_usd: 12.5 });
+    expect(usageApi.setProjectQuota).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(usageApi.users).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes back to the default when the field is emptied", async () => {
+    vi.mocked(usageApi.setProjectQuota).mockResolvedValue({ effective_limit_usd: 10 } as Quota);
+    render(<UsagePanel />);
+    const { field } = await openWindow("베타");
+    await userEvent.clear(field);
+    await userEvent.type(field, "{Enter}");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("베타의 개별 지정을 해제했습니다.");
+    expect(usageApi.setProjectQuota).toHaveBeenCalledExactlyOnceWith("p-b", { monthly_quota_usd: null });
+  });
+
+  it("sends nothing when the limit was not changed: every save leaves an audit record", async () => {
+    render(<UsagePanel />);
+    for (const name of ["알파", "베타"]) {
+      const { dialog } = await openWindow(name);
+      await userEvent.click(within(dialog).getByRole("button", { name: "저장" }));
+      expect(screen.queryByRole("dialog"), name).toBeNull();
+    }
+    expect(usageApi.setProjectQuota).not.toHaveBeenCalled();
+  });
+
+  it("stays open with what was typed when the limit is not a number, and when the save fails", async () => {
+    vi.mocked(usageApi.setProjectQuota).mockRejectedValue(new ApiError(500, "boom"));
+    render(<UsagePanel />);
+    const { dialog, field } = await openWindow("알파");
+
+    await userEvent.type(field, "12만{Enter}");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("숫자를 입력하세요.");
+    expect(field).toBeInvalid();
+    expect(usageApi.setProjectQuota).not.toHaveBeenCalled();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "12{Enter}");
+    expect(await within(dialog).findByText("한도 변경에 실패했습니다.")).toBeInTheDocument();
+    expect(field).toHaveValue("12");
+    expect(within(dialog).getByRole("button", { name: "저장" })).toBeEnabled();
+  });
+
+  it("cannot be sent twice or left while the save is on its way", async () => {
+    vi.mocked(usageApi.setProjectQuota).mockReturnValue(new Promise(() => {}));
+    render(<UsagePanel />);
+    const { dialog, field } = await openWindow("알파");
+    await userEvent.type(field, "12{Enter}");
+
+    expect(await within(dialog).findByRole("button", { name: "저장 중..." })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "취소" })).toBeDisabled();
+    expect(dialog).toHaveAttribute("closedby", "none");
+    await userEvent.type(field, "{Enter}");
+    expect(usageApi.setProjectQuota).toHaveBeenCalledOnce();
   });
 });
 
@@ -137,7 +218,7 @@ describe("UsagePanel: trimmed copy", () => {
 
   it("says the short note at the 미귀속 지출 tile and at the 미귀속 row, and nothing of the old sentence", async () => {
     render(<UsagePanel />);
-    await screen.findByRole("textbox", { name: "알파 월 한도(USD)" });
+    await changeButton("알파");
 
     const notes = screen.getAllByText(SHORT_NOTE);
     expect(notes).toHaveLength(2);
@@ -157,7 +238,7 @@ describe("UsagePanel: trimmed copy", () => {
       ],
     } as UsageReport);
     render(<UsagePanel />);
-    await screen.findByRole("textbox", { name: "알파 월 한도(USD)" });
+    await changeButton("알파");
 
     const row = screen.getAllByRole("row").find((r) => r.textContent?.includes("알파")) as HTMLElement;
     expect(row).toBeDefined();
@@ -179,14 +260,14 @@ describe("UsagePanel: layout trim", () => {
 
   it("keeps the month label on one line", async () => {
     render(<UsagePanel />);
-    await screen.findByRole("textbox", { name: "알파 월 한도(USD)" });
+    await changeButton("알파");
 
     expect(screen.getByText("조회 월")).toHaveClass("whitespace-nowrap");
   });
 
   it("sizes the month select to its content, not full width", async () => {
     render(<UsagePanel />);
-    await screen.findByRole("textbox", { name: "알파 월 한도(USD)" });
+    await changeButton("알파");
 
     // The label and the select are one control; jsdom measures no layout, so the assertion is on
     // the width class: the select carries the content-sized one and not the full-width one.
@@ -206,7 +287,7 @@ describe("UsagePanel: layout trim", () => {
       users_in_breach: Array.from({ length: users }, (_, i) => `u-${i}`),
     });
     render(<UsagePanel />);
-    await screen.findByRole("textbox", { name: "알파 월 한도(USD)" });
+    await changeButton("알파");
 
     const value = breachTileValue();
     const lines = Array.from(value.children).filter((el) => el.tagName === "DIV");
@@ -222,7 +303,7 @@ describe("UsagePanel: layout trim", () => {
       subjects: [{ ...line("project", "p-a"), spend_usd: 20, in_breach: true }],
     } as UsageReport);
     render(<UsagePanel />);
-    await screen.findByRole("textbox", { name: "알파 월 한도(USD)" });
+    await changeButton("알파");
 
     expect(document.body.textContent).not.toContain("쿼터는 경고만");
     expect(document.body.textContent).not.toContain("플랫폼은 아무것도 되돌리지 않습니다");

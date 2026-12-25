@@ -160,26 +160,6 @@ export function quotaInputValue(storedOverride: number | null): string {
 }
 
 /**
- * The accessible names of one row's quota controls. Every row used to carry the same
- * `월 한도(USD)` on its input and the same `적용` on its button, so a screen reader's list of
- * controls (or a voice command) could not tell which subject a control changed. The name is the
- * subject's, then what the control is. The button's name ends in its visible text, so a person who
- * says what they see ("적용") still matches (WCAG 2.5.3); `quotaApplyText` is that visible text, kept
- * here so the two cannot drift apart.
- */
-export function quotaInputLabel(subjectName: string): string {
-  return `${subjectName} 월 한도(USD)`;
-}
-
-export function quotaApplyText(saving: boolean): string {
-  return saving ? "저장 중..." : "적용";
-}
-
-export function quotaApplyLabel(subjectName: string, saving: boolean): string {
-  return `${subjectName} ${quotaApplyText(saving)}`;
-}
-
-/**
  * `YYYY-MM` options for the month selector, newest first, including the current
  * month. Computed in UTC so the list is deterministic wherever the browser is;
  * which month is "current" for rollup purposes is the platform timezone's
