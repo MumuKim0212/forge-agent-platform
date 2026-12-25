@@ -370,16 +370,24 @@ def test_a_process_the_build_left_running_is_stopped_before_the_harvest_and_adds
 
 def test_a_size_read_that_the_engine_does_not_answer_in_time_is_given_up_on_at_the_bound(client, monkeypatch):
     """The bound is only worth having if this transport honours it (measured 2026-10-28 on Docker Desktop's named
-    pipe: a 0.3 s bound on a 0.7 s read, 400,000 empty files in the layer, raised `ReadTimeout` after 0.31 s). A
-    bound so small no engine answers inside it makes the same read come back None quickly; with the real bound
-    the same call answers. Non-vacuity is that second call: it is the same container, read right after."""
+    pipe: a 0.3 s bound on a 0.7 s read, 400,000 empty files in the layer, raised `ReadTimeout` after 0.31 s).
+    With the real bound the read answers; with one far shorter than the read, the same call on the same container
+    comes back None quickly.
+
+    The read has to be slow for that, so the layer gets 20,000 files, which the engine walks before it sends a
+    byte (measured 2026-12-25: about 0.24 s, both on Docker Desktop 29.9 and on Docker 28.0.4 with overlay2). No
+    bound is short enough for an EMPTY layer: the overlay2 engine answers that in about 2 ms, the socket rounds
+    any shorter wait up to 1 ms, and with a bound of 0.1 ms 254 of 300 reads were still answered. This test used
+    an empty layer before: it failed on GitHub's runners in AWS (3 of 3 runs) and passed on those in Azure."""
     container = client.containers.create(image=settings.sandbox_image, command=["sleep", "30"])
     try:
         container.start()
+        filled = container.exec_run(["sh", "-c", "mkdir /tmp/many && cd /tmp/many && seq 20000 | xargs touch"])
+        assert filled.exit_code == 0, filled.output
         runner = SandboxRunner(client=client)
         assert runner._writable_layer_bytes(container) is not None  # answers within the real bound
 
-        monkeypatch.setattr(sr, "SIZE_READ_TIMEOUT_SECONDS", 0.0001)
+        monkeypatch.setattr(sr, "SIZE_READ_TIMEOUT_SECONDS", 0.001)
         started = time.monotonic()
         used = runner._writable_layer_bytes(container)
         elapsed = time.monotonic() - started
