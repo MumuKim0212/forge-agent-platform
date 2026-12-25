@@ -94,10 +94,12 @@ export function EvalRunsPanel() {
     detailLoader.abort();
   }
 
-  const readRuns = (options?: RunOptions) => runsLoader.run((signal) => evalsApi.listRuns({ signal }), options);
-  const readStatus = (options?: RunOptions) => statusLoader.run((signal) => evalsApi.status({ signal }), options);
+  const readRuns = (options?: RunOptions) =>
+    runsLoader.run((signal, background) => evalsApi.listRuns({ signal, background }), options);
+  const readStatus = (options?: RunOptions) =>
+    statusLoader.run((signal, background) => evalsApi.status({ signal, background }), options);
   const readDetail = (id: string, options?: RunOptions) =>
-    detailLoader.run((signal) => evalsApi.getRun(id, { signal }), options);
+    detailLoader.run((signal, background) => evalsApi.getRun(id, { signal, background }), options);
 
   // First load: runs and the status read, and the newest run's cases opened.
   useEffect(() => {

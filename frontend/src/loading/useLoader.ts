@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type DependencyList } from "react";
 
-import { createLoader, type LoadOutcome, type LoadState, type Loader, type RunOptions } from "./loader";
+import { createLoader, type Load, type LoadOutcome, type LoadState, type Loader, type RunOptions } from "./loader";
 import { createPoller } from "./poller";
 
 export interface LoaderHandle<T> extends LoadState<T> {
@@ -60,7 +60,7 @@ export function useLoader<T>(
  * finishes after the inputs have moved on reloads for the inputs now on screen, not the ones it
  * started with. */
 export function useLoaderOnChange<T>(
-  load: (signal: AbortSignal) => Promise<T>,
+  load: Load<T>,
   deps: DependencyList,
   errorMessage: (err: unknown) => string,
   runOptions?: RunOptions,
@@ -71,13 +71,13 @@ export function useLoaderOnChange<T>(
   const { run } = handle;
 
   useEffect(() => {
-    void run((signal) => loadRef.current(signal), runOptions);
+    void run((...args) => loadRef.current(...args), runOptions);
     // `deps` is the caller's list on purpose: a run starts when those inputs change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
   const reload = useCallback(
-    (options?: RunOptions) => run((signal) => loadRef.current(signal), options),
+    (options?: RunOptions) => run((...args) => loadRef.current(...args), options),
     [run],
   );
 

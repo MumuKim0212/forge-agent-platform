@@ -191,6 +191,22 @@ describe("Content-Type is sent only with a body", () => {
   });
 });
 
+describe("a screen that refreshes itself says so", () => {
+  // The name is the backend's (`app/deps.py`): it does not count such a request as the user's activity.
+  it("sends X-Forge-Background on a background request, and on no other", async () => {
+    const client = await freshClient();
+    const fetchMock = stubFetch(jsonResponse(200, []));
+
+    await client.api.get("/projects", { background: true });
+    await client.api.get("/projects", { background: false });
+    await client.api.get("/projects");
+
+    expect(sentHeaders(fetchMock, 0).get("X-Forge-Background")).toBe("1");
+    expect(sentHeaders(fetchMock, 1).has("X-Forge-Background")).toBe(false);
+    expect(sentHeaders(fetchMock, 2).has("X-Forge-Background")).toBe(false);
+  });
+});
+
 describe("every failure is an ApiError", () => {
   function stubNetworkFailure() {
     vi.stubGlobal(

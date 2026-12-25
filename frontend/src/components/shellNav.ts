@@ -32,6 +32,11 @@ export function shellDocumentTitle(pathname: string, pageTitle: string | null): 
   return documentTitle(shellTitle(pageTitleFor(pathname), pageTitle) ?? NOT_FOUND_TITLE);
 }
 
+/** The tab says how many notices are unread, for someone who is looking at another one: `(2) 프로젝트 · Forge`. */
+export function titleWithUnread(title: string, unread: number): string {
+  return unread > 0 ? `(${unread}) ${title}` : title;
+}
+
 export interface NavItem {
   to: string;
   label: string;
@@ -41,6 +46,7 @@ export interface NavItem {
 const WORKSPACE_ITEMS: readonly NavItem[] = [
   { to: "/projects", label: "프로젝트" },
   { to: "/projects/new", label: "새 요청" },
+  { to: "/notices", label: "알림" },
 ];
 
 /**
@@ -76,6 +82,7 @@ export function currentNavTo(pathname: string): string | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/projects/new") return "/projects/new";
   if (path === "/projects" || path.startsWith("/projects/")) return "/projects";
+  if (path === "/notices") return "/notices";
   if (path === "/approvals") return "/approvals";
   if (path === "/admin") return "/admin";
   return null;

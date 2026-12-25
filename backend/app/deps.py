@@ -99,6 +99,8 @@ def _user_from_session(request: Request, response: Response, db: Session) -> Use
 
     # `role` is read from this fresh DB row, never from the cookie — a
     # demotion applies from the next request on.
-    if should_refresh_session(session):
+    # A screen that refreshes itself is not its user's activity: counted as such, an open tab would
+    # keep an unattended session from its idle timeout.
+    if should_refresh_session(session) and "X-Forge-Background" not in request.headers:
         set_session_cookie(response, refresh_session(session))
     return user

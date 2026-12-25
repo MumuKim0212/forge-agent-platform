@@ -20,6 +20,7 @@ describe("route table: the 404 catch-all shadows no real route", () => {
     ["/projects", "/projects"],
     ["/projects/new", "/projects/new"],
     ["/projects/abc-123", "/projects/:id"],
+    ["/notices", "/notices"],
     ["/approvals", "/approvals"],
     ["/admin", "/admin"],
   ];

@@ -51,10 +51,13 @@ export interface RunOptions {
   background?: boolean;
 }
 
+export type Load<T> = (signal: AbortSignal, background: boolean) => Promise<T>;
+
 export interface Loader<T> {
   getState(): LoadState<T>;
-  /** `load` is called with the signal of this run, and may throw synchronously or reject. */
-  run(load: (signal: AbortSignal) => Promise<T>, options?: RunOptions): Promise<LoadOutcome<T>>;
+  /** `load` is called with the signal of this run and whether it is a background one, for its request
+   * to say so (`api/client.ts`). It may throw synchronously or reject. */
+  run(load: Load<T>, options?: RunOptions): Promise<LoadOutcome<T>>;
   /** Abandon whatever is in flight and stop its loading state. The data stays. */
   abort(): void;
   /** Change the data without loading: for a result the page already holds (a write's response).
@@ -98,10 +101,7 @@ export function createLoader<T>(config: LoaderConfig<T>): Loader<T> {
     inFlight = null;
   }
 
-  async function run(
-    load: (signal: AbortSignal) => Promise<T>,
-    options: RunOptions = {},
-  ): Promise<LoadOutcome<T>> {
+  async function run(load: Load<T>, options: RunOptions = {}): Promise<LoadOutcome<T>> {
     const background = options.background === true;
     if (disposed) return { kind: "stale" };
     if (background && inFlight !== null && !inFlight.background) return { kind: "skipped" };
@@ -121,7 +121,7 @@ export function createLoader<T>(config: LoaderConfig<T>): Loader<T> {
     }
 
     try {
-      const data = await load(controller.signal);
+      const data = await load(controller.signal, background);
       if (mine !== sequence) return { kind: "stale" };
       inFlight = null;
       emit({ data, loading: false, error: null, errorIsBackground: false });

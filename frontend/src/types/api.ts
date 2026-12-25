@@ -58,6 +58,25 @@ export interface ProjectPage {
   total: number;
 }
 
+/** What became of a request the user made: its build ended, or a person decided on it. */
+export interface Notice {
+  /** The build's id or the approval request's, by `kind`. */
+  id: string;
+  kind: string; // build | approval
+  status: string; // how the build ended, or how the request was decided
+  project_id: string;
+  project_name: string;
+  at: string;
+  unread: boolean;
+}
+
+export interface NoticeList {
+  /** The newest ones. */
+  items: Notice[];
+  /** Every unread notice, not only the listed ones. */
+  unread: number;
+}
+
 /**
  * Mirrors backend `DeployControlsOut`: what the project's deploy controls may offer right
  * now, computed by the backend with the functions the confirm and rollback actions run. The state

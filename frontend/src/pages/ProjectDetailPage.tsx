@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { useParams } from "react-router-dom";
 
+import type { RequestOptions } from "../api/client";
 import { deploymentsApi } from "../api/deployments";
 import { projectsApi } from "../api/projects";
 import {
@@ -142,11 +143,11 @@ function Fact({ label, children, ...rest }: HTMLAttributes<HTMLDivElement> & { l
   );
 }
 
-async function loadProjectPage(id: string, signal: AbortSignal): Promise<ProjectPageData> {
+async function loadProjectPage(id: string, options: RequestOptions): Promise<ProjectPageData> {
   const [project, timeline, deployments] = await Promise.all([
-    projectsApi.get(id, { signal }),
-    projectsApi.timeline(id, { signal }),
-    deploymentsApi.list(id, { signal }),
+    projectsApi.get(id, options),
+    projectsApi.timeline(id, options),
+    deploymentsApi.list(id, options),
   ]);
   return { project, timeline, deployments };
 }
@@ -157,7 +158,7 @@ export function ProjectDetailPage() {
   // One loader for the page: a newer load supersedes an older one, and an unmount aborts
   // it. A re-read passes `keepData`, so the project, the timeline and the form stay on screen.
   const page = useLoaderOnChange<ProjectPageData>(
-    (signal) => loadProjectPage(id ?? "", signal),
+    (signal, background) => loadProjectPage(id ?? "", { signal, background }),
     [id],
     (err) => projectDetailFailureMessage(err, LOAD_FAILURE_FALLBACK),
   );

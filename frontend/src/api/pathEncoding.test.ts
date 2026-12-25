@@ -24,6 +24,7 @@ import { buildsApi } from "./builds";
 import { deploymentsApi } from "./deployments";
 import { evalsApi } from "./evals";
 import { localAccountsApi } from "./localAccounts";
+import { noticesApi } from "./notices";
 import { projectsApi } from "./projects";
 import { templatesApi } from "./templates";
 import { usageApi } from "./usage";
@@ -58,6 +59,7 @@ const CASES: Array<[string, (id: string) => Promise<unknown>, string]> = [
     `/api/projects/${HOSTILE_ENCODED}/change-requests`,
   ],
   ["projectsApi.unarchive", (id) => projectsApi.unarchive(id), `/api/projects/${HOSTILE_ENCODED}/unarchive`],
+  ["noticesApi.markSeen", (id) => noticesApi.markSeen(id), `/api/notices/${HOSTILE_ENCODED}/seen`],
   ["approvalsApi.get", (id) => approvalsApi.get(id), `/api/approvals/${HOSTILE_ENCODED}`],
   ["approvalsApi.approve", (id) => approvalsApi.approve(id), `/api/approvals/${HOSTILE_ENCODED}/approve`],
   [

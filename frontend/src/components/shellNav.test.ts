@@ -15,6 +15,7 @@ import {
   pageTitleFor,
   shellDocumentTitle,
   shellTitle,
+  titleWithUnread,
 } from "./shellNav";
 
 function userWithRole(role: string): User {
@@ -22,10 +23,11 @@ function userWithRole(role: string): User {
 }
 
 describe("navGroupsFor", () => {
-  it("offers every signed-in user the two workspace entries, in order, and no approval console below approver", () => {
+  it("offers every signed-in user the three workspace entries, in order, and no approval console below approver", () => {
     expect(navGroupsFor(userWithRole("requester")).workspace).toEqual([
       { to: "/projects", label: "프로젝트" },
       { to: "/projects/new", label: "새 요청" },
+      { to: "/notices", label: "알림" },
     ]);
   });
 
@@ -33,13 +35,14 @@ describe("navGroupsFor", () => {
     expect(navGroupsFor(userWithRole(role)).workspace).toEqual([
       { to: "/projects", label: "프로젝트" },
       { to: "/projects/new", label: "새 요청" },
+      { to: "/notices", label: "알림" },
       { to: "/approvals", label: "승인 콘솔" },
     ]);
   });
 
   it("offers no approval console for an unrecognised role or no user (fail closed)", () => {
     for (const user of [userWithRole("superuser"), userWithRole(""), null]) {
-      expect(navGroupsFor(user).workspace.map((item) => item.to)).toEqual(["/projects", "/projects/new"]);
+      expect(navGroupsFor(user).workspace.map((item) => item.to)).toEqual(["/projects", "/projects/new", "/notices"]);
     }
   });
 
@@ -62,6 +65,7 @@ describe("currentNavTo", () => {
     ["/projects/", "/projects"],
     ["/projects/abc-123", "/projects"],
     ["/projects/new", "/projects/new"],
+    ["/notices", "/notices"],
     ["/approvals", "/approvals"],
     ["/admin", "/admin"],
   ])("%s is held by %s", (pathname, expected) => {
@@ -80,6 +84,7 @@ describe("pageTitleFor", () => {
     expect(pageTitleFor("/projects")).toBe("프로젝트");
     expect(pageTitleFor("/projects/abc-123")).toBe("프로젝트");
     expect(pageTitleFor("/projects/new")).toBe("새 요청");
+    expect(pageTitleFor("/notices")).toBe("알림");
     expect(pageTitleFor("/approvals")).toBe("승인 콘솔");
   });
 
@@ -117,6 +122,7 @@ describe("the tab title of every route", () => {
   const ROUTES: Array<[path: string, title: string]> = [
     ["/projects", "프로젝트 · Forge"],
     ["/projects/new", "새 요청 · Forge"],
+    ["/notices", "알림 · Forge"],
     ["/approvals", "승인 콘솔 · Forge"],
     ["/admin", "관리자 콘솔 · Forge"],
     ["/no/such/page", "페이지를 찾을 수 없습니다 · Forge"],
@@ -133,6 +139,11 @@ describe("the tab title of every route", () => {
   it("the sign-in pages have their own", () => {
     expect(documentTitle(LOGIN_TITLE)).toBe("로그인 · Forge");
     expect(documentTitle(SIGNUP_TITLE)).toBe("가입 요청 · Forge");
+  });
+
+  it("starts with the number of unread notices, when there are any", () => {
+    expect(titleWithUnread("프로젝트 · Forge", 2)).toBe("(2) 프로젝트 · Forge");
+    expect(titleWithUnread("프로젝트 · Forge", 0)).toBe("프로젝트 · Forge");
   });
 
   it("no title at all is just the product name", () => {

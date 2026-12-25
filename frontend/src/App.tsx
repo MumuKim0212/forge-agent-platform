@@ -5,6 +5,7 @@ import { useIdentity } from "./context/IdentityContext";
 import { AdminConsolePage } from "./pages/AdminConsolePage";
 import { ApprovalConsolePage } from "./pages/ApprovalConsolePage";
 import { LoginPage } from "./pages/LoginPage";
+import { NoticesPage } from "./pages/NoticesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 import { ProjectRegistryPage } from "./pages/ProjectRegistryPage";
@@ -62,6 +63,7 @@ export const appRoutes: RouteObject[] = [
       { path: "/projects", element: <ProjectRegistryPage /> },
       { path: "/projects/new", element: <RequestIntakePage /> },
       { path: "/projects/:id", element: <ProjectDetailPage /> },
+      { path: "/notices", element: <NoticesPage /> },
       { path: "/approvals", element: <ApprovalConsolePage /> },
       // Inside `RequireIdentity` like every other authenticated page —
       // the *role* gate is `AdminConsolePage`'s own `canAdministerPlatform`

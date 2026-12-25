@@ -18,6 +18,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Layout } from "./Layout";
 
+vi.mock("../api/notices", () => ({ noticesApi: { list: () => new Promise(() => undefined) } }));
+
 const logout = vi.fn(async () => undefined);
 vi.mock("../context/IdentityContext", () => ({
   useIdentity: () => ({

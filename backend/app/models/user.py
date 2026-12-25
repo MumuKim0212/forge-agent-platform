@@ -1,7 +1,9 @@
-from sqlalchemy import Float, ForeignKey
+from datetime import datetime
+
+from sqlalchemy import DateTime, Float, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, CreatedAtMixin, IdMixin
+from app.models.base import Base, CreatedAtMixin, IdMixin, _utcnow
 from app.services.account_status import AccountStatus
 from app.services.roles import Role
 
@@ -63,5 +65,7 @@ class User(IdMixin, CreatedAtMixin, Base):
     # accepted (`deps._user_from_session`). A password change raises it, which ends every session
     # issued before (`services/signup._end_sessions`). Not in any response schema.
     session_version: Mapped[int] = mapped_column(default=0)
+    # How far this user has read their notices (`routers/notices.py`): a newer one is unread.
+    notices_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     team: Mapped[Team | None] = relationship(back_populates="members")

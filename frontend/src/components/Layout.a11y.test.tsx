@@ -14,6 +14,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Layout } from "./Layout";
 import { usePageTitle } from "./pageTitle";
 
+// The counts are `NoticesPage.a11y.test.tsx`'s; here the menu has none.
+vi.mock("../api/notices", () => ({ noticesApi: { list: () => new Promise(() => undefined) } }));
+
 const identity: { role: string; mode: "dev" | "oidc" } = { role: "requester", mode: "oidc" };
 vi.mock("../context/IdentityContext", () => ({
   useIdentity: () => ({
@@ -107,7 +110,7 @@ describe("the 관리자 콘솔 entry", () => {
     expect(within(screen.getByRole("navigation", { name: "주 메뉴" })).getByRole("link", { name: "관리자 콘솔" }).getAttribute("href")).toBe(
       "/admin",
     );
-    expect(navLinks().map((link) => link.textContent)).toEqual(["프로젝트", "새 요청", "승인 콘솔", "관리자 콘솔"]);
+    expect(navLinks().map((link) => link.textContent)).toEqual(["프로젝트", "새 요청", "알림", "승인 콘솔", "관리자 콘솔"]);
   });
 
   it.each(["requester", "approver", "superuser"])("is absent for role %s", (role) => {
@@ -128,12 +131,12 @@ describe("the 승인 콘솔 entry (ADR 0048)", () => {
     ).toBe("/approvals");
   });
 
-  it.each(["requester", "superuser"])("is absent for role %s, and the other two entries remain", (role) => {
+  it.each(["requester", "superuser"])("is absent for role %s, and the other three entries remain", (role) => {
     identity.role = role;
     renderShell("/projects");
 
     expect(screen.queryByRole("link", { name: "승인 콘솔" })).toBeNull();
-    expect(navLinks().map((link) => link.textContent)).toEqual(["프로젝트", "새 요청"]);
+    expect(navLinks().map((link) => link.textContent)).toEqual(["프로젝트", "새 요청", "알림"]);
   });
 
   it("still titles the page for a requester who opens /approvals directly", () => {

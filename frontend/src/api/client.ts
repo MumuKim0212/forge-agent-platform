@@ -128,6 +128,9 @@ export function isAbortError(err: unknown): boolean {
 export interface RequestOptions {
   /** Aborting rejects the call with an `AbortError` (see `isAbortError`). */
   signal?: AbortSignal;
+  /** The screen is refreshing itself. The backend answers without counting the request as its user's
+   * activity, which would keep the session from its idle timeout. */
+  background?: boolean;
 }
 
 /** A body that could not be read as JSON. A symbol, so no JSON value can equal it. */
@@ -159,6 +162,9 @@ async function request<T>(
   }
   if (devUserId) {
     headers.set("X-Forge-User-Id", devUserId);
+  }
+  if (options.background) {
+    headers.set("X-Forge-Background", "1");
   }
 
   const init: RequestInit = {

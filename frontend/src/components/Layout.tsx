@@ -1,13 +1,24 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 
+import { noticesApi } from "../api/notices";
 import { roleLabel } from "../auth/roles";
 import { useIdentity } from "../context/IdentityContext";
+import { useLoaderOnChange, usePolling } from "../loading/useLoader";
+import type { NoticeList } from "../types/api";
 import { BrandMark } from "./BrandMark";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useDocumentTitle } from "./documentTitle";
 import { PageTitleContext } from "./pageTitle";
-import { currentNavTo, navGroupsFor, pageTitleFor, shellDocumentTitle, shellTitle, type NavItem } from "./shellNav";
+import {
+  currentNavTo,
+  navGroupsFor,
+  pageTitleFor,
+  shellDocumentTitle,
+  shellTitle,
+  titleWithUnread,
+  type NavItem,
+} from "./shellNav";
 import { Button } from "./ui/Button";
 import { FOCUS_RING } from "./ui/focusRing";
 import { Icon, type IconName } from "./ui/Icon";
@@ -21,11 +32,26 @@ const NAV_ITEM_CURRENT = "bg-white/10 text-white";
 const NAV_ICONS: Record<string, IconName> = {
   "/projects": "projects",
   "/projects/new": "request",
+  "/notices": "notice",
   "/approvals": "approval",
   "/admin": "admin",
 };
 
-function NavItemLink({ item, isCurrent }: { item: NavItem; isCurrent: boolean }) {
+/** How often the shell reads what its menu counts. */
+const COUNTS_INTERVAL_MS = 30_000;
+
+/** What waits behind an entry. `words` is what a screen reader hears in place of the bare number. */
+interface NavCount {
+  value: number;
+  words: string;
+}
+
+/** What the shell hands its pages (`useOutletContext`), so that a page and the menu's count agree. */
+export interface ShellContext {
+  notices: ReturnType<typeof useLoaderOnChange<NoticeList>>;
+}
+
+function NavItemLink({ item, isCurrent, count }: { item: NavItem; isCurrent: boolean; count?: NavCount }) {
   return (
     <Link
       to={item.to}
@@ -34,6 +60,15 @@ function NavItemLink({ item, isCurrent }: { item: NavItem; isCurrent: boolean })
     >
       <Icon name={NAV_ICONS[item.to]} className="hidden h-[1.125rem] w-[1.125rem] sm:block" />
       {item.label}
+      {count !== undefined && count.value > 0 && (
+        <>
+          {" "}
+          <span className="rounded-full bg-slate-100 px-1.5 text-xs leading-[1.125rem] font-semibold tabular-nums text-slate-900 md:ml-auto">
+            <span aria-hidden="true">{count.value}</span>
+            <span className="sr-only">{count.words}</span>
+          </span>
+        </>
+      )}
     </Link>
   );
 }
@@ -52,7 +87,19 @@ export function Layout() {
   // A page whose title is data (a project's name) supplies it (`usePageTitle`); the path decides otherwise.
   const [pageTitle, setPageTitle] = useState<string | null>(null);
   const title = shellTitle(pageTitleFor(pathname), pageTitle);
-  useDocumentTitle(shellDocumentTitle(pathname, pageTitle));
+  // Read in a hidden tab too: its title is what tells the person who left it. A read that fails keeps
+  // the last count; the page on screen reports its own failures.
+  const notices = useLoaderOnChange<NoticeList>(
+    (signal, background) => noticesApi.list({ signal, background }),
+    [],
+    () => "알림을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+  );
+  usePolling(true, () => notices.reload({ background: true }), COUNTS_INTERVAL_MS);
+  const unread = notices.data?.unread ?? 0;
+  const counts: Record<string, NavCount> = {
+    "/notices": { value: unread, words: `읽지 않음 ${unread}개` },
+  };
+  useDocumentTitle(titleWithUnread(shellDocumentTitle(pathname, pageTitle), unread));
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -80,7 +127,7 @@ export function Layout() {
           <ul className="flex flex-wrap gap-1 md:flex-col">
             {groups.workspace.map((item) => (
               <li key={item.to}>
-                <NavItemLink item={item} isCurrent={item.to === current} />
+                <NavItemLink item={item} isCurrent={item.to === current} count={counts[item.to]} />
               </li>
             ))}
             {/* no console entry point for a non-admin
@@ -96,6 +143,9 @@ export function Layout() {
             ))}
           </ul>
         </nav>
+        <p role="status" className="sr-only">
+          {unread > 0 && `읽지 않은 알림 ${unread}개`}
+        </p>
         <div className="flex items-center gap-x-3 px-2.5 text-sm md:flex-wrap md:justify-between md:gap-y-2 md:border-t md:border-white/10 md:pt-4">
           {currentUser ? (
             <>
@@ -128,7 +178,7 @@ export function Layout() {
             boundary, so the fallback does not outlive the page that caused it. */}
         <PageTitleContext.Provider value={setPageTitle}>
           <ErrorBoundary key={pathname}>
-            <Outlet />
+            <Outlet context={{ notices } satisfies ShellContext} />
           </ErrorBoundary>
         </PageTitleContext.Provider>
       </main>

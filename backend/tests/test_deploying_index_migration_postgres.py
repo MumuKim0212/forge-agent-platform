@@ -106,6 +106,7 @@ def test_the_migration_demotes_duplicates_and_adds_the_index_on_postgres(scratch
             for column in ("base_ref", "merged_ref"):
                 conn.exec_driver_sql(f"ALTER TABLE builds ADD COLUMN {column} VARCHAR")
             conn.exec_driver_sql("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
+            conn.exec_driver_sql("ALTER TABLE users ADD COLUMN notices_seen_at TIMESTAMP")
         with Session(engine) as db:
             seed(db, is_prod=False)
             owner = db.query(User).first()

@@ -502,6 +502,11 @@ def test_idle_expiry_slides_on_activity(client, oidc_mode, idp, monkeypatch):
     # The absolute cap does not move with activity.
     assert after.absolute_expires_at == before.absolute_expires_at
 
+    # A screen refreshing itself is answered, and is not activity.
+    background = client.get("/api/users/me", headers={"X-Forge-Background": "1"})
+    assert background.status_code == 200
+    assert platform_session.session_cookie_name() not in background.cookies
+
 
 def test_role_is_read_from_the_db_on_every_request(client, db_session, oidc_mode, idp):
     """`role` is never carried in the session,

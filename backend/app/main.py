@@ -18,6 +18,7 @@ from app.routers import (
     deployments,
     dev_identity,
     evals,
+    notices,
     notifications as notifications_router,
     preview_auth,
     preview_proxy,
@@ -152,6 +153,7 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
     application.include_router(evals.router, prefix="/api")
     application.include_router(console.router, prefix="/api")
     application.include_router(notifications_router.router, prefix="/api")
+    application.include_router(notices.router, prefix="/api")
 
     # ADR 0028 layer 2: the two platform-origin proxy routes exist
     # only where nothing else routes — mounted only when Traefik is not

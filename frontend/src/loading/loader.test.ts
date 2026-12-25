@@ -344,6 +344,16 @@ describe("a background run (a poll)", () => {
     expect(loader.getState()).toMatchObject({ data: "new", error: null, errorIsBackground: false });
   });
 
+  it("tells the load that it is one, for its request to say so", async () => {
+    const { loader } = makeLoader();
+    const load = vi.fn(async (_signal: AbortSignal, _background: boolean) => "x");
+
+    await loader.run(load);
+    await loader.run(load, { background: true });
+
+    expect(load.mock.calls.map(([, background]) => background)).toEqual([false, true]);
+  });
+
   it("can run when nothing is in flight, from a loader that never had a foreground run", async () => {
     const { loader } = makeLoader();
 

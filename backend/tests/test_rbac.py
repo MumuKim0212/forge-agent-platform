@@ -440,6 +440,7 @@ def read_row_paths(db_session, seeded_ids) -> list[str]:
         f"/api/projects/{project.id}/deployments",
         "/api/templates",
         f"/api/templates/{seeded_ids['template_id']}",
+        "/api/notices",
     ]
 
 
