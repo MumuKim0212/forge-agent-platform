@@ -100,11 +100,14 @@ def quiet_engine():
             connection, _ = server.accept()
         except OSError:
             return
-        with connection:
+        with connection, connection.makefile("rb") as request:
             connection.settimeout(5)
-            data = b""
-            while not data.endswith(b"0\r\n\r\n"):  # the build context is sent in chunks
-                data += connection.recv(65536)
+            length = 0
+            while (line := request.readline()).strip():
+                name, _, value = line.partition(b":")
+                if name.lower() == b"content-length":
+                    length = int(value)
+            request.read(length)  # all of the build context, however the network cut it up
             connection.sendall(box["answer"])
             done.wait(5)
 
