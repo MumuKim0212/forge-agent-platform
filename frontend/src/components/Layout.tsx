@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 
+import { approvalsApi } from "../api/approvals";
 import { noticesApi } from "../api/notices";
-import { roleLabel } from "../auth/roles";
+import { canOpenApprovalConsole, roleLabel } from "../auth/roles";
 import { useIdentity } from "../context/IdentityContext";
-import { useLoaderOnChange, usePolling } from "../loading/useLoader";
+import { useLoaderOnChange, usePolling, type LoaderHandle } from "../loading/useLoader";
 import type { NoticeList } from "../types/api";
 import { BrandMark } from "./BrandMark";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -46,9 +47,10 @@ interface NavCount {
   words: string;
 }
 
-/** What the shell hands its pages (`useOutletContext`), so that a page and the menu's count agree. */
+/** What the shell hands its pages (`useOutletContext`), so that a page and the menu's counts agree. */
 export interface ShellContext {
   notices: ReturnType<typeof useLoaderOnChange<NoticeList>>;
+  pendingApprovals: LoaderHandle<number>;
 }
 
 function NavItemLink({ item, isCurrent, count }: { item: NavItem; isCurrent: boolean; count?: NavCount }) {
@@ -94,10 +96,23 @@ export function Layout() {
     [],
     () => "알림을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
   );
-  usePolling(true, () => notices.reload({ background: true }), COUNTS_INTERVAL_MS);
+  const mayOpenConsole = canOpenApprovalConsole(currentUser);
+  const pendingApprovals = useLoaderOnChange<number>(
+    async (signal, background) =>
+      mayOpenConsole ? (await approvalsApi.pendingCount({ signal, background })).pending : 0,
+    [mayOpenConsole],
+    () => "승인 대기 건수를 불러오지 못했습니다.",
+  );
+  usePolling(
+    true,
+    () => Promise.all([notices.reload({ background: true }), pendingApprovals.reload({ background: true })]),
+    COUNTS_INTERVAL_MS,
+  );
   const unread = notices.data?.unread ?? 0;
+  const pending = pendingApprovals.data ?? 0;
   const counts: Record<string, NavCount> = {
     "/notices": { value: unread, words: `읽지 않음 ${unread}개` },
+    "/approvals": { value: pending, words: `대기 ${pending}건` },
   };
   useDocumentTitle(titleWithUnread(shellDocumentTitle(pathname, pageTitle), unread));
 
@@ -178,7 +193,7 @@ export function Layout() {
             boundary, so the fallback does not outlive the page that caused it. */}
         <PageTitleContext.Provider value={setPageTitle}>
           <ErrorBoundary key={pathname}>
-            <Outlet context={{ notices } satisfies ShellContext} />
+            <Outlet context={{ notices, pendingApprovals } satisfies ShellContext} />
           </ErrorBoundary>
         </PageTitleContext.Provider>
       </main>

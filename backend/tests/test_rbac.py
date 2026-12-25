@@ -477,6 +477,7 @@ def approval_read_case(db_session, seeded_ids) -> dict:
     db_session.commit()
     return {
         "list": "/api/approvals",
+        "pending_count": "/api/approvals/pending-count",
         "detail": f"/api/approvals/{approval.id}",
         "approval_id": approval.id,
         "requester": requester_user,
@@ -488,12 +489,12 @@ def approval_read_case(db_session, seeded_ids) -> dict:
 def test_every_read_endpoint_requires_authentication(client, read_row_paths, approval_read_case):
     """The permission matrix: "List/read projects, timeline, builds,
     deployments — authenticated" and "List/read templates —
-    authenticated", plus the two approval reads (which now need more than
+    authenticated", plus the three approval reads (which now need more than
     authentication, but still need that: no credentials is 401, not 403).
 
     Asserted as a list comprehension rather than separate calls so the
     failure message names *which* endpoint regressed."""
-    paths = read_row_paths + [approval_read_case["list"], approval_read_case["detail"]]
+    paths = read_row_paths + [approval_read_case[read] for read in ("list", "pending_count", "detail")]
     assert [p for p in paths if client.get(p).status_code != 401] == []
 
 
@@ -530,6 +531,17 @@ def test_the_approval_list_truth_table(client, approval_read_case, approver, adm
     # The allowed callers get the request itself, not an empty 200.
     for who in ("approver", "admin"):
         assert [i["id"] for i in outcomes[who].json()] == [approval_read_case["approval_id"]]
+
+
+def test_the_pending_count_is_for_whoever_may_read_the_list(client, approval_read_case, approver, admin):
+    path = approval_read_case["pending_count"]
+    for user in (approval_read_case["requester"], approval_read_case["owner"], approval_read_case["unrelated"]):
+        assert client.get(path, headers=_headers(user.id)).status_code == 403
+    for user in (approver, admin):
+        assert client.get(path, headers=_headers(user.id)).json() == {"pending": 1}
+
+    client.post(f"{approval_read_case['detail']}/reject", headers=_headers(approver.id), json={"comment": "no"})
+    assert client.get(path, headers=_headers(approver.id)).json() == {"pending": 0}
 
 
 def test_the_approval_detail_truth_table(client, approval_read_case, approver, admin):

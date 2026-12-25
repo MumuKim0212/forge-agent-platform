@@ -7,15 +7,17 @@
  * Runs in jsdom, not a browser: it does not show how the shell looks, nor that it reflows on a
  * narrow screen. Hiding the admin entry is presentation; the backend refuses a non-admin on its own.
  */
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { approvalsApi } from "../api/approvals";
 import { Layout } from "./Layout";
 import { usePageTitle } from "./pageTitle";
 
-// The counts are `NoticesPage.a11y.test.tsx`'s; here the menu has none.
+// The count of unread notices is `NoticesPage.a11y.test.tsx`'s; here the menu has none.
 vi.mock("../api/notices", () => ({ noticesApi: { list: () => new Promise(() => undefined) } }));
+vi.mock("../api/approvals", () => ({ approvalsApi: { pendingCount: vi.fn() } }));
 
 const identity: { role: string; mode: "dev" | "oidc" } = { role: "requester", mode: "oidc" };
 vi.mock("../context/IdentityContext", () => ({
@@ -29,6 +31,7 @@ vi.mock("../context/IdentityContext", () => ({
 beforeEach(() => {
   identity.role = "requester";
   identity.mode = "oidc";
+  vi.mocked(approvalsApi.pendingCount).mockReset().mockResolvedValue({ pending: 0 });
 });
 
 function renderShell(initialPath: string) {
@@ -137,6 +140,24 @@ describe("the 승인 콘솔 entry (ADR 0048)", () => {
 
     expect(screen.queryByRole("link", { name: "승인 콘솔" })).toBeNull();
     expect(navLinks().map((link) => link.textContent)).toEqual(["프로젝트", "새 요청", "알림"]);
+  });
+
+  it("says how many requests wait, on any page", async () => {
+    identity.role = "approver";
+    vi.mocked(approvalsApi.pendingCount).mockResolvedValue({ pending: 3 });
+    renderShell("/projects");
+
+    expect(await screen.findByRole("link", { name: "승인 콘솔 대기 3건" })).toHaveAttribute("href", "/approvals");
+    // Not announced and not in the tab's title: those are for news about the reader's own requests.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(document.title).toBe("프로젝트 · Forge");
+  });
+
+  it("asks for no count on behalf of someone the console would refuse", async () => {
+    renderShell("/projects");
+
+    await waitFor(() => expect(navLinks()).toHaveLength(3));
+    expect(approvalsApi.pendingCount).not.toHaveBeenCalled();
   });
 
   it("still titles the page for a requester who opens /approvals directly", () => {

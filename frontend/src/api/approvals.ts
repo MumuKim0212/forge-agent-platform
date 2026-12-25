@@ -12,6 +12,8 @@ export const approvalsApi = {
       status ? `/approvals?status=${encodeURIComponent(status)}` : "/approvals",
       options,
     ),
+  /** How many of the list are pending. */
+  pendingCount: (options?: RequestOptions) => api.get<{ pending: number }>("/approvals/pending-count", options),
   get: (id: string, options?: RequestOptions) =>
     api.get<ApprovalRequest>(`/approvals/${pathSegment(id)}`, options),
   approve: (id: string, input: ApprovalDecisionInput = {}) =>

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -10,7 +10,12 @@ from app.models.change_request import ChangeRequest
 from app.models.project import Project
 from app.models.user import User
 from app.schemas.build import ChangedFilesOut, SmokeChecksOut, served_repair_routes
-from app.schemas.approval import ApprovalDecisionInput, ApprovalRequestOut, ApprovalRequestSummaryOut
+from app.schemas.approval import (
+    ApprovalDecisionInput,
+    ApprovalRequestOut,
+    ApprovalRequestSummaryOut,
+    PendingApprovalCountOut,
+)
 from app.services.approval import InvalidDecisionError, SelfApprovalError, decide
 from app.services.roles import Role, holds_at_least, may_read_approval_request
 
@@ -129,6 +134,18 @@ def list_approvals(
     stmt = stmt.order_by(ApprovalRequest.created_at.desc())
     requests = list(db.scalars(stmt))
     return [_to_summary(r, db) for r in requests]
+
+
+@router.get("/pending-count", response_model=PendingApprovalCountOut)
+def count_pending_approvals(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PendingApprovalCountOut:
+    """How many `list_approvals` has PENDING, for the menu. Every open tab of an approver asks
+    this twice a minute, so it counts instead of building the list."""
+    _require_approver(current_user)
+    waiting = select(func.count()).where(ApprovalRequest.status == ApprovalStatus.PENDING)
+    return PendingApprovalCountOut(pending=db.scalar(waiting))
 
 
 @router.get("/{approval_id}", response_model=ApprovalRequestOut)

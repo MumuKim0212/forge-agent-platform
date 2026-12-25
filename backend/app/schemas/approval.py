@@ -89,5 +89,9 @@ class ApprovalRequestSummaryOut(BaseModel):
     created_at: UtcDateTime
 
 
+class PendingApprovalCountOut(BaseModel):
+    pending: int
+
+
 class ApprovalDecisionInput(RequestModel):
     comment: str | None = None

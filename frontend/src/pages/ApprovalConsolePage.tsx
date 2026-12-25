@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 
 import { approvalsApi } from "../api/approvals";
 import {
@@ -22,6 +23,7 @@ import {
 import { Alert, Badge, Button, Card, EmptyState, ListRow, Skeleton, cx, linkClassName } from "../components/ui";
 import { visibleControls } from "../components/ui/visibleControls";
 import { formatDateTime } from "../components/formatTime";
+import type { ShellContext } from "../components/Layout";
 import { changedCountsLine } from "../components/measuredFactsLines";
 import { policyCheckLabels } from "../components/policyCheckDisplay";
 import { previewStartFailureLabel } from "../components/previewStartFailure";
@@ -85,6 +87,13 @@ function ApprovalConsole() {
   );
   const approvals = list.data ?? [];
   const selected = detail.data;
+  // The menu counts these same requests: a decision made here shows there with the list.
+  const setMenuCount = useOutletContext<ShellContext | null>()?.pendingApprovals.update;
+  useEffect(() => {
+    if (list.data === null) return;
+    const { length } = list.data.filter((a) => isApprovalPending(a.status));
+    setMenuCount?.(() => length);
+  }, [list.data, setMenuCount]);
   // The skeleton and the full-page error are for the FIRST read. A re-read that keeps its data
   // (after a decision, or after a refusal) must not unmount the open request and the error it is
   // showing, and a failed one is a notice above the console (`consoleView`).
