@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/src/favicon.svg" />
     <title>Forge</title>
+    <script>
+      // The theme a person chose (src/components/ThemeSelect.tsx), before the first paint: the app starts after it.
+      try {
+        const theme = localStorage.getItem("forge.theme");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch {
+        // Storage is closed: the operating system decides.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

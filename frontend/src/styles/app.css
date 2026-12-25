@@ -15,14 +15,18 @@
  * *or* inside a `[data-theme="dark"]` ancestor — never both required, and
  * never the mockups' `body { ... !important }` override (that mechanism is not
  * adopted). The page follows the OS through the media-query branch with
- * no markup (b3). The second branch is for a surface that is dark regardless
- * of what the OS reports: the shell's rail and the sign-in pages' brand side
+ * no markup (b3), until the person chooses a theme (`ThemeSelect`): the
+ * attribute is then on the document, and `light` there switches this branch off.
+ * The second branch is for that choice, and for a surface that is dark regardless
+ * of it: the shell's rail and the sign-in pages' brand side
  * set the attribute. The two branches are independent rules, not a single
  * selector, so either one alone is sufficient.
  */
 @custom-variant dark {
   @media (prefers-color-scheme: dark) {
-    @slot;
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
   }
   &:where([data-theme="dark"], [data-theme="dark"] *) {
     @slot;
@@ -36,6 +40,7 @@
 :root,
 [data-theme="dark"] {
   @variant dark {
+    color-scheme: dark; /* scrollbars and the lists of a select */
     --color-accent: oklch(0.955 0.004 255);
     --color-accent-hover: oklch(0.868 0.007 255);
     --color-on-accent: oklch(0.215 0.011 258);

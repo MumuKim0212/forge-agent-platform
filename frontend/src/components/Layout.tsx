@@ -9,6 +9,7 @@ import { useLoaderOnChange, usePolling, type LoaderHandle } from "../loading/use
 import type { NoticeList } from "../types/api";
 import { BrandMark } from "./BrandMark";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { ThemeSelect } from "./ThemeSelect";
 import { useDocumentTitle } from "./documentTitle";
 import { PageTitleContext } from "./pageTitle";
 import {
@@ -161,6 +162,9 @@ export function Layout() {
         <p role="status" className="sr-only">
           {unread > 0 && `읽지 않은 알림 ${unread}개`}
         </p>
+        <div className="ml-auto px-2.5 md:-mb-4 md:ml-0">
+          <ThemeSelect />
+        </div>
         <div className="flex items-center gap-x-3 px-2.5 text-sm md:flex-wrap md:justify-between md:gap-y-2 md:border-t md:border-white/10 md:pt-4">
           {currentUser ? (
             <>
