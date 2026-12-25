@@ -53,9 +53,15 @@ def _raw_get(app, path: str, method: str = "GET") -> tuple[int, dict[str, str], 
 
     async def run():
         sent = []
+        request = [{"type": "http.request", "body": b"", "more_body": False}]
 
         async def receive():
-            return {"type": "http.request", "body": b"", "more_body": False}
+            # The request once, then nothing, like a client that stays connected. Starlette 1.8 and later
+            # call this in a loop while they send a file, to notice a client that has gone; a stub that
+            # answers every call at once never lets anything else run, and the test hangs for good.
+            if request:
+                return request.pop()
+            await asyncio.Event().wait()
 
         async def send(message):
             sent.append(message)
