@@ -47,6 +47,17 @@ export interface Project {
   last_active_at: string;
 }
 
+/** A row of the registry's search, with the owner's name for the reader. */
+export interface ProjectListItem extends Project {
+  owner_name: string;
+}
+
+export interface ProjectPage {
+  items: ProjectListItem[];
+  /** Every project that matches, not only this page's. */
+  total: number;
+}
+
 /**
  * Mirrors backend `DeployControlsOut`: what the project's deploy controls may offer right
  * now, computed by the backend with the functions the confirm and rollback actions run. The state

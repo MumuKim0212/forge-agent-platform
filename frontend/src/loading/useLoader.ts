@@ -56,12 +56,14 @@ export function useLoader<T>(
 }
 
 /** A loader that also runs `load` on mount and whenever `deps` change (a new run supersedes the one
- * before). `reload` re-runs the **latest** `load`, so an action that finishes after the inputs have
- * moved on reloads for the inputs now on screen, not the ones it started with. */
+ * before); `runOptions` are for those runs. `reload` re-runs the **latest** `load`, so an action that
+ * finishes after the inputs have moved on reloads for the inputs now on screen, not the ones it
+ * started with. */
 export function useLoaderOnChange<T>(
   load: (signal: AbortSignal) => Promise<T>,
   deps: DependencyList,
   errorMessage: (err: unknown) => string,
+  runOptions?: RunOptions,
 ): LoaderHandle<T> & { reload: (options?: RunOptions) => Promise<LoadOutcome<T>> } {
   const handle = useLoader<T>(errorMessage, { initialLoading: true });
   const loadRef = useRef(load);
@@ -69,7 +71,7 @@ export function useLoaderOnChange<T>(
   const { run } = handle;
 
   useEffect(() => {
-    void run((signal) => loadRef.current(signal));
+    void run((signal) => loadRef.current(signal), runOptions);
     // `deps` is the caller's list on purpose: a run starts when those inputs change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

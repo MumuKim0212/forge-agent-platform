@@ -69,6 +69,73 @@ def test_project_registry_lists_created_projects(client, seeded_ids):
     assert any(p["id"] == project_id for p in registry)
 
 
+# -- the registry's search --
+
+
+def _search(client, seeded_ids, **params):
+    resp = client.get("/api/projects/search", headers={"X-Forge-User-Id": seeded_ids["user_id"]}, params=params)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    return [p["name"] for p in body["items"]], body["total"]
+
+
+def test_search_looks_in_the_project_name_and_the_owner_name(client, db_session, seeded_ids):
+    owner = User(name="한서윤", email="seoyun@example.test", role="requester")
+    db_session.add(owner)
+    db_session.commit()
+    _make_project(db_session, seeded_ids, name="휴가 신청")
+    _make_project(db_session, seeded_ids, name="Book Shelf")
+    _make_project(db_session, seeded_ids, name="회의실 예약", owner_id=owner.id)
+
+    assert _search(client, seeded_ids, q="휴가") == (["휴가 신청"], 1)
+    assert _search(client, seeded_ids, q="  book ") == (["Book Shelf"], 1)  # any case, outer spaces ignored
+    assert _search(client, seeded_ids, q="서윤") == (["회의실 예약"], 1)
+    found = client.get("/api/projects/search?q=서윤", headers={"X-Forge-User-Id": seeded_ids["user_id"]}).json()
+    assert found["items"][0]["owner_name"] == "한서윤"
+    assert _search(client, seeded_ids, q="없는 이름") == ([], 0)
+    assert _search(client, seeded_ids)[1] == 3
+
+
+def test_search_reads_wildcards_and_unstorable_characters_as_text(client, db_session, seeded_ids):
+    _make_project(db_session, seeded_ids, name="100% 자동화")
+    _make_project(db_session, seeded_ids, name="snake_case")
+
+    assert _search(client, seeded_ids, q="%") == (["100% 자동화"], 1)
+    assert _search(client, seeded_ids, q="_") == (["snake_case"], 1)
+    assert _search(client, seeded_ids, q="/") == ([], 0)  # the escape character itself
+    assert _search(client, seeded_ids, q="\x00", status="") == ([], 0)
+    assert _search(client, seeded_ids, status="\x00") == ([], 0)
+
+
+def test_search_pages_newest_first_and_the_total_counts_every_match(client, db_session, seeded_ids):
+    for n in range(5):
+        _make_project(db_session, seeded_ids, name=f"p{n}", status=ProjectStatus.ACTIVE)
+    _make_project(db_session, seeded_ids, name="other")
+    _make_project(db_session, seeded_ids, name="p-eval", status=ProjectStatus.ACTIVE).kind = "eval"
+    db_session.commit()
+
+    assert _search(client, seeded_ids, status="ACTIVE", limit=2) == (["p4", "p3"], 5)
+    assert _search(client, seeded_ids, status="ACTIVE", limit=2, offset=4) == (["p0"], 5)
+    assert _search(client, seeded_ids, status="ACTIVE", limit=2, offset=6) == ([], 5)
+
+
+def test_projects_created_at_the_same_moment_are_each_on_exactly_one_page(client, db_session, seeded_ids):
+    projects = [_make_project(db_session, seeded_ids, name=f"s{n}") for n in range(6)]
+    for project in projects:
+        project.created_at = projects[0].created_at
+    db_session.commit()
+
+    pages = [_search(client, seeded_ids, limit=2, offset=offset)[0] for offset in (0, 2, 4)]
+    # In the order of their ids, the tie-breaker, not in whatever order the database reads them.
+    assert [name for page in pages for name in page] == [p.name for p in sorted(projects, key=lambda p: p.id)]
+
+
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"offset": 10**30}, {"q": "x" * 101}])
+def test_search_refuses_a_page_or_a_text_out_of_bounds(client, seeded_ids, params):
+    resp = client.get("/api/projects/search", headers={"X-Forge-User-Id": seeded_ids["user_id"]}, params=params)
+    assert resp.status_code == 422
+
+
 # -- unarchive (ARCHIVED is reversible in code, not only spec) --
 
 

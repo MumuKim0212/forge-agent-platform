@@ -1,8 +1,8 @@
 from dataclasses import asdict
 
 import docker
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -21,11 +21,14 @@ from app.schemas.build import SmokeChecksOut, served_repair_routes
 from app.schemas.change_request import ChangeRequestCreate, ChangeRequestOut
 from app.schemas.types import to_utc
 from app.schemas.project import (
+    PROJECT_NAME_MAX_CHARS,
     DeployControlsOut,
     ProjectCreate,
     ProjectDeprovisionRequest,
     ProjectDetailOut,
+    ProjectListItemOut,
     ProjectOut,
+    ProjectPageOut,
     TimelineEntry,
 )
 from app.services.audit import write_audit_log
@@ -38,6 +41,7 @@ from app.services.project_status import advance
 from app.services.roles import Role
 from app.services.service_data_deprovision import ServiceDataDeprovisionError, deprovision_service_data
 from app.services.status import BuildStatus, ProjectKind, ProjectStatus
+from app.text import storable
 
 # un-archiving and sending a change request reuse the deploy promotion rules'
 # "project owner or platform admin" predicate verbatim, never a second
@@ -147,6 +151,40 @@ def list_projects(
         stmt = stmt.where(Project.status == status)
     stmt = stmt.order_by(Project.created_at.desc())
     return list(db.scalars(stmt))
+
+
+# Declared before `/{project_id}`, which would otherwise read "search" as an id.
+@router.get("/search", response_model=ProjectPageOut)
+def search_projects(
+    q: str = Query("", max_length=PROJECT_NAME_MAX_CHARS),
+    status: str = "",
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=1_000_000),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> ProjectPageOut:
+    """One page of the registry, newest first, and how many projects match in all. `q` is looked for
+    in the project's name and its owner's, as plain text: a `%` or `_` in it is that character."""
+    stmt = (
+        select(Project, User.name)
+        .join(User, User.id == Project.owner_id)
+        .where(Project.kind == ProjectKind.NORMAL)
+    )
+    if status:
+        stmt = stmt.where(Project.status == storable(status))
+    text = storable(q).strip()
+    if text:
+        stmt = stmt.where(or_(*(name.icontains(text, autoescape=True) for name in (Project.name, User.name))))
+    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+    # The id breaks ties, so a row is never on two pages or on none.
+    page = stmt.order_by(Project.created_at.desc(), Project.id).limit(limit).offset(offset)
+    return ProjectPageOut(
+        items=[
+            ProjectListItemOut(**ProjectOut.model_validate(project).model_dump(), owner_name=owner_name)
+            for project, owner_name in db.execute(page)
+        ],
+        total=total,
+    )
 
 
 @router.post("", response_model=ProjectDetailOut, status_code=201)

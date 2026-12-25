@@ -39,6 +39,16 @@ class ProjectOut(BaseModel):
     last_active_at: UtcDateTime
 
 
+class ProjectListItemOut(ProjectOut):
+    owner_name: str
+
+
+class ProjectPageOut(BaseModel):
+    items: list[ProjectListItemOut]
+    # Every project that matches, not only this page's.
+    total: int
+
+
 class DeployControlsOut(BaseModel):
     """What the project's deploy
     controls may offer right now, computed by the same functions the confirm and rollback

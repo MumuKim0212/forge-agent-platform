@@ -166,6 +166,7 @@ const ESCAPING_CALLS = new Set([
   "encodeURIComponent",
   "monthQuery",
   "dashboardQuery",
+  "projectSearchQuery",
   "signupStatusQuery",
 ]);
 

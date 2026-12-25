@@ -433,6 +433,7 @@ def read_row_paths(db_session, seeded_ids) -> list[str]:
     db_session.commit()
     return [
         "/api/projects",
+        "/api/projects/search",
         f"/api/projects/{project.id}",
         f"/api/projects/{project.id}/timeline",
         f"/api/projects/{project.id}/change-requests",
@@ -497,7 +498,7 @@ def test_every_read_endpoint_requires_authentication(client, read_row_paths, app
 
 def test_the_read_row_needs_no_role_beyond_authentication(client, read_row_paths, requester):
     """The other half of the same row: "authenticated" is the whole bar, so
-    the lowest rung reads all seven. Without this, gating them to a role
+    the lowest rung reads every path. Without this, gating them to a role
     would pass the test above while breaking every requester."""
     headers = _headers(requester.id)
     assert [
