@@ -2,10 +2,12 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { consoleApi } from "../../api/console";
 import { riskTierLabel } from "../../components/approvalDisplay";
+import { formatDateTime } from "../../components/formatTime";
 import { policyCheckLabelsWithId } from "../../components/policyCheckDisplay";
 import { Alert } from "../../components/ui/Alert";
 import { Badge } from "../../components/ui/Badge";
 import { DescriptionList } from "../../components/ui/DescriptionList";
+import { Panel } from "../../components/ui/Panel";
 import { Skeleton } from "../../components/ui/Skeleton";
 import type { PlatformConfiguration, PlatformConfigurationValues } from "../../types/api";
 import { panelErrorMessage } from "./panelError";
@@ -64,18 +66,18 @@ export function ConfigurationPanel() {
 
   return (
     <div>
-      <Alert variant="warning">
-        <strong>조회 전용</strong> — 아래 값은 서버 환경(<code>{config.source}</code>)에서 읽은 설정입니다.
+      <Alert variant="info">
+        <strong className="font-semibold">조회 전용</strong> — 아래 값은 서버 환경(<code>{config.source}</code>)에서 읽은 설정입니다.
         {!config.editable && " 이 화면에서는 수정할 수 없습니다."}
         {config.change_requires_restart && " 값을 바꾸려면 서버의 환경 설정을 변경한 뒤 재시작해야 합니다."}
-        <span className="mt-1 block text-xs text-amber-700 dark:text-amber-400">
+        <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
           사용자·프로젝트별 월 한도(개별 지정)는 「사용량 · 쿼터」 탭에서, 빌드에 쓰는 에이전트 엔진은
           「에이전트 엔진」 탭에서 즉시 변경할 수 있습니다(여기가 아닙니다). 그 값들만 DB에 있고, 나머지
           플랫폼 설정은 환경에 있습니다.
         </span>
       </Alert>
 
-      <Section title="정책 게이트 — 위험도 판정 기준">
+      <Section title="정책 게이트" note="위험도 판정 기준">
         <DescriptionList
           items={[
             { term: `${riskTierLabel("medium")} 위험도로 올리는 검사`, detail: checkList(v.policy_medium_tier_checks) },
@@ -86,7 +88,7 @@ export function ConfigurationPanel() {
         />
       </Section>
 
-      <Section title="빌드 예산 — 빌드 단위로 강제되며, 월 쿼터와는 별개">
+      <Section title="빌드 예산" note="빌드 단위로 강제되며, 월 쿼터와는 별개">
         <DescriptionList
           items={[
             { term: "빌드당 토큰 예산", detail: v.build_token_budget.toLocaleString() },
@@ -136,7 +138,7 @@ export function ConfigurationPanel() {
         />
       </Section>
 
-      <Section title="유휴 판정 트래픽 신호 — 런타임 상태 (환경 설정 아님)">
+      <Section title="유휴 판정 트래픽 신호" note="런타임 상태 (환경 설정 아님)">
         <TrafficSignal values={v} />
       </Section>
     </div>
@@ -146,7 +148,7 @@ export function ConfigurationPanel() {
 /** renders `trafficSignalState`; no state is decided in this markup. */
 function TrafficSignal({ values }: { values: PlatformConfigurationValues }) {
   const state = trafficSignalState(values, new Date());
-  const when = (iso: string | null) => (iso === null ? "—" : new Date(iso).toLocaleString());
+  const when = (iso: string | null) => (iso === null ? "—" : formatDateTime(iso));
   switch (state.kind) {
     case "traefik_not_routing":
       return (
@@ -208,11 +210,10 @@ function checkList(values: string[]): string {
   return values.length === 0 ? "없음" : policyCheckLabelsWithId(values);
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="mt-5">
-      <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">{title}</h3>
-      {children}
-    </section>
+    <Panel className="mt-4" headingLevel={3} title={title} titleNote={note}>
+      <div className="mt-1.5">{children}</div>
+    </Panel>
   );
 }

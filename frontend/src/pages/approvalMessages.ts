@@ -20,7 +20,7 @@ const ACTION_FALLBACKS: Record<ApprovalDecisionAction, string> = {
 };
 
 export const FORBIDDEN_DECISION_MESSAGE =
-  "이 요청은 직접 결정할 수 없습니다. 본인이 요청했거나 본인이 소유한 프로젝트의 요청은 다른 승인자가 결정해야 하고, approver 이상의 역할이 필요합니다.";
+  "이 요청은 직접 결정할 수 없습니다. 본인이 요청했거나 본인이 소유한 프로젝트의 요청은 다른 승인자가 결정해야 하고, 승인자 이상의 역할이 필요합니다.";
 export const ALREADY_DECIDED_MESSAGE =
   "이미 승인·반려되었거나 더 새로운 빌드로 대체된 요청이거나, 이미 승인한 요청입니다. 화면을 최신 상태로 다시 불러옵니다.";
 export const NOT_FOUND_DECISION_MESSAGE = "요청을 찾을 수 없습니다. 목록을 새로 고친 뒤 다시 확인하세요.";

@@ -6,17 +6,19 @@
  * Imported exactly once, from `main.tsx`.
  */
 @import "tailwindcss";
+/* The typeface, served from the platform's own origin. Split by character range: a page downloads
+   only the pieces its text needs. */
+@import "@fontsource-variable/pretendard/dynamic-subset.css";
 
 /*
  * Dark mode: fires on the OS preference
  * *or* inside a `[data-theme="dark"]` ancestor — never both required, and
  * never the mockups' `body { ... !important }` override (that mechanism is not
- * adopted). Nothing sets the attribute today (it was taken
- * off the admin console, which now sits in the shared light shell), so the
- * app only ever matches the media-query branch below and follows the OS with
- * no markup (b3). The second branch stays for a surface that must force dark
- * regardless of what the OS reports — the two branches are independent
- * rules, not a single selector, so either one alone is sufficient.
+ * adopted). The page follows the OS through the media-query branch with
+ * no markup (b3). The second branch is for a surface that is dark regardless
+ * of what the OS reports: the shell's rail and the sign-in pages' brand side
+ * set the attribute. The two branches are independent rules, not a single
+ * selector, so either one alone is sufficient.
  */
 @custom-variant dark {
   @media (prefers-color-scheme: dark) {
@@ -27,71 +29,95 @@
   }
 }
 
-/* The dark value of the focus ring, under the same two triggers as the `dark` variant above. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-focus: #818cf8; /* indigo-400 */
-  }
-}
+/*
+ * The tokens that change value in the dark, under the same two triggers as the `dark` variant above.
+ * A call site names the token once (`bg-accent`, `text-on-accent`) and is right in both.
+ */
+:root,
 [data-theme="dark"] {
-  --color-focus: #818cf8;
+  @variant dark {
+    --color-accent: oklch(0.955 0.004 255);
+    --color-accent-hover: oklch(0.868 0.007 255);
+    --color-on-accent: oklch(0.215 0.011 258);
+    --color-accent-subtle: oklch(0.285 0.013 257);
+    --color-ember-strong: oklch(0.79 0.135 58);
+    --color-ember-subtle: oklch(0.285 0.055 45);
+    --color-focus: oklch(0.955 0.004 255);
+  }
 }
 
 @theme {
   /*
-   * Palette (acceptance b1). Values are taken from the mockups; the names
-   * are defined here, since the mockups' own `var(--background)` etc. are
-   * fictional and raw `indigo-600` at every call site
-   * would spell the same "this is the portal's accent colour" fact
-   * differently in every file that needs it.
+   * Palette: steel and ember. Colour only speaks of state.
    *
-   * Tailwind's own default palette (indigo/amber/emerald/rose/slate — the
-   * mockups use no colour outside these five families) is untouched and
-   * still available as e.g. `bg-indigo-100`; these are semantic aliases on
-   * top of it, not a replacement for it.
+   * The chrome (surfaces, text, buttons, links, selection) is steel: a neutral with a trace of blue.
+   * Tailwind's `slate` steps are redefined here with less chroma, so every `slate-*` utility in the
+   * app draws from this scale. Green, amber and rose (Tailwind's own) mean success, caution and
+   * failure, and nothing else. Ember is the brand mark and "being worked on right now".
+   *
+   * Ratios are WCAG 2 contrast: 4.5:1 for text, 3:1 for a mark or a focus ring.
    */
-  --color-accent: #4f46e5; /* user_portal.html's indigo-600 */
-  --color-accent-hover: #4338ca; /* indigo-700 */
-  --color-accent-subtle: #eef2ff; /* indigo-50 */
-  --color-accent-subtle-dark: #1e1b4b; /* indigo-950 */
-  /*
-   * The keyboard focus ring (`components/ui/focusRing.ts` is the only place that names it).
-   * Light: the accent, 6.0:1 on slate-50 and 6.3:1 on white. Dark: indigo-400 (below), 6.8:1 on
-   * slate-950 and 6.0:1 on slate-900; the accent itself was 3.2:1 and 2.8:1 there (WCAG 1.4.11: 3:1).
-   */
-  --color-focus: #4f46e5;
+  --color-slate-50: oklch(0.984 0.002 255); /* the page */
+  --color-slate-100: oklch(0.966 0.003 255);
+  --color-slate-200: oklch(0.922 0.005 255); /* hairlines */
+  --color-slate-300: oklch(0.868 0.007 255); /* control borders */
+  --color-slate-400: oklch(0.7 0.011 255); /* secondary text in the dark: 6.6:1 on 900 */
+  --color-slate-500: oklch(0.53 0.014 256); /* secondary text: 5.2:1 on white, 5:1 on 50, 4.6:1 on a selected row */
+  --color-slate-600: oklch(0.446 0.015 256);
+  --color-slate-700: oklch(0.372 0.015 256);
+  --color-slate-800: oklch(0.285 0.013 257); /* hairlines in the dark */
+  --color-slate-900: oklch(0.215 0.011 258); /* cards in the dark */
+  --color-slate-950: oklch(0.165 0.009 258); /* the page in the dark */
 
-  --color-success: #059669; /* emerald-600, both mockups */
+  /* The interactive colour is ink: the primary button, the selected tab, a link. 15.5:1 with
+     `on-accent`; the values above swap the pair in the dark (13.6:1). */
+  --color-accent: oklch(0.26 0.013 258);
+  --color-accent-hover: oklch(0.37 0.016 257);
+  --color-on-accent: oklch(0.995 0 0);
+  --color-accent-subtle: oklch(0.955 0.004 255); /* a selected row */
+  --color-ember: oklch(0.665 0.2 42); /* marks only: 3.2:1 on slate-50, 5.4:1 on the rail */
+  --color-ember-strong: oklch(0.52 0.16 40); /* text: 5.3:1 on ember-subtle, 5.9:1 on white */
+  --color-ember-subtle: oklch(0.965 0.02 60);
+  --color-caution: oklch(0.655 0.135 84); /* marks for "waits on someone": gold, well apart from ember; 3.1:1 on slate-50 */
+  --color-rail: oklch(0.205 0.012 258); /* the always-dark brand surfaces */
+  /*
+   * The keyboard focus ring (`components/ui/focusRing.ts` is the only place that names it): the ink
+   * on light surfaces, the light ink on dark ones, over 13:1 on both (WCAG 1.4.11 asks 3:1).
+   */
+  --color-focus: oklch(0.26 0.013 258);
+
+  --color-success: #059669; /* emerald-600 */
   --color-success-subtle: #d1fae5; /* emerald-100 */
   --color-success-strong: #065f46; /* emerald-800: text on success-subtle, 6.8:1 (success itself is 3.3:1) */
-  --color-danger: #e11d48; /* rose-600, both mockups */
+  --color-danger: #e11d48; /* rose-600 */
   --color-danger-subtle: #ffe4e6; /* rose-100 */
   --color-danger-strong: #be123c; /* rose-700: text on danger-subtle, 5.2:1 (danger itself is 3.9:1) */
-  --color-neutral: #64748b; /* slate-500, both mockups */
+
+  --font-sans:
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI",
+    "Malgun Gothic", sans-serif;
+  /* Ids, paths and image names. Hangul inside them falls through to the text face. */
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Pretendard Variable", monospace;
 
   /*
    * Radius and shadow (acceptance b1): named per *use*, not per raw Tailwind
    * scale step, so a primitive spells `rounded-control` rather than
    * `rounded-lg` at every call site (the stated reason for
-   * primitives applies to their internal values too). Values match the
-   * mockups' own `rounded-lg`/`rounded-2xl` and `shadow-sm`/`shadow-lg`
-   * usage for controls and cards respectively.
+   * primitives applies to their internal values too). A hairline border
+   * separates surfaces; the shadow only takes the edge off it.
    */
-  --radius-control: 0.5rem; /* rounded-lg: buttons, inputs, table wrapper */
-  --radius-card: 1rem; /* rounded-2xl: Card, EmptyState */
-  --shadow-control: 0 1px 2px 0 rgb(0 0 0 / 0.05); /* shadow-sm */
-  --shadow-card: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); /* shadow-md */
+  --radius-control: 0.375rem; /* buttons, inputs */
+  --radius-card: 0.625rem; /* Card, EmptyState */
+  --shadow-control: 0 1px 1px 0 oklch(0.2 0.01 258 / 0.05);
+  --shadow-card: 0 1px 2px 0 oklch(0.2 0.01 258 / 0.04);
+
+  /* The arrow of a `Select`, in one grey that reads on both surfaces. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23808690' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5 8 10l3.5-3.5'/%3E%3C/svg%3E");
 
   /*
-   * Type scale and spacing (acceptance b1): deliberately **not** redeclared
-   * here. Both mockups are written entirely in Tailwind's own default scale
-   * (text-xs..text-3xl, p-2/3/4/6/8, gap-2/3/4) with no custom value
-   * anywhere in either file (grepped both — no arbitrary `text-[...]`,
-   * `p-[...]`, or `gap-[...]` at any call site) — so "values taken from the
-   * mockups" for these two categories means adopting Tailwind's default
-   * scale unchanged, not inventing a second, redundant name for the same
-   * numbers. Only the palette and the radius/shadow aliases above needed
-   * new names.
+   * Type scale and spacing: deliberately **not** redeclared here. Tailwind's
+   * default scale is used unchanged, rather than a second name for the same
+   * numbers.
    */
 }
 
@@ -100,11 +126,11 @@
    * Acceptance b4: the whole document, not `Layout.tsx` alone — this is
    * what actually fixes `/login` and `/signup`, which render *outside*
    * `Layout` (App.tsx) and therefore never inherited its old, now-removed
-   * `fontFamily` declaration. `font-sans` is Tailwind's stock stack
-   * (established fact: no webfont anywhere in either mockup).
+   * `fontFamily` declaration.
    */
   html {
     @apply font-sans;
+    overflow-x: clip;
     /*
      * The carried defect: a lone two-syllable Korean word
      * (e.g. "승인") can wrap between its own syllables, because the CSS
@@ -122,6 +148,16 @@
 
   body {
     @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+    overflow-x: clip;
+  }
+
+  summary::marker {
+    color: var(--color-slate-400);
+  }
+
+  /* Figures in a column line up digit by digit. */
+  table {
+    font-variant-numeric: tabular-nums;
   }
 
   /*
@@ -135,5 +171,17 @@
    */
   button {
     white-space: nowrap;
+  }
+
+  /* No movement for someone who asked for none: a spinner becomes a still ring, and its button's label
+     still says the action is running. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

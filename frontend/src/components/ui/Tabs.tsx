@@ -52,24 +52,18 @@ export function tabPanelElementId(idBase: string, tabId: string): string {
 }
 
 const TAB_BASE =
-  "rounded-t-control border-b-2 px-3 py-2 text-sm font-medium transition-colors " +
+  "rounded-t-control border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:ring-inset " +
   FOCUS_RING;
-// Light by default, dark through the OS-preference variant (the console now sits in the
-// shared light shell, so the selected tab is no longer tuned for a forced-dark surface). The accent
-// on the page background measures 6.0:1 and the idle label 7.2:1; in dark the lighter indigo is used.
-// The selected tab is also marked by the bar beneath it and `aria-selected`, not by colour alone.
-const TAB_SELECTED = "border-accent text-accent dark:border-indigo-400 dark:text-indigo-300";
+// The selected tab is marked by the bar beneath it and `aria-selected`, not by colour alone.
+const TAB_SELECTED = "border-accent text-accent";
 const TAB_UNSELECTED =
-  "border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200";
+  "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200";
 
 const FILTER_BASE =
   "rounded-control border px-3 py-1.5 text-sm font-medium transition-colors " +
   `${FOCUS_RING} disabled:cursor-default`;
-// The status strip's selected pill text is the accent on its subtle fill (5.6:1 in light); in dark the
-// lighter indigo on the dark fill. A selected pill is also `disabled` + `aria-current`, so it is
-// not marked by colour alone.
-const FILTER_SELECTED =
-  "border-accent bg-accent-subtle text-accent dark:border-indigo-400 dark:bg-accent-subtle-dark dark:text-indigo-300";
+// A selected pill is also `disabled` + `aria-current`, so it is not marked by colour alone.
+const FILTER_SELECTED = "border-accent bg-accent text-on-accent";
 const FILTER_UNSELECTED =
   "border-slate-300 bg-white text-slate-600 hover:bg-slate-50 " +
   "dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700";
@@ -128,7 +122,13 @@ export function Tabs<TabId extends string>({
       role="tablist"
       aria-orientation="horizontal"
       onKeyDown={handleTablistKeyDown}
-      className={cx("flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-700", className)}
+      // One line that scrolls sideways when it does not fit. The rule under it is a shadow: a border
+      // the tabs overlap by a pixel would make the strip scroll vertically too.
+      className={cx(
+        "flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-slate-200)] [scrollbar-width:none]",
+        "dark:shadow-[inset_0_-1px_0_var(--color-slate-800)]",
+        className,
+      )}
     >
       {tabs.map((t) => {
         const selected = t.id === activeId;

@@ -15,6 +15,7 @@
     "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
+    "@fontsource-variable/pretendard": "^5.2.2",
     "@tailwindcss/vite": "4.3.3",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",

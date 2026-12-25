@@ -9,6 +9,7 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ListRow } from "../../components/ui/ListRow";
+import { Panel } from "../../components/ui/Panel";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Table } from "../../components/ui/Table";
 import { TextLink } from "../../components/ui/TextLink";
@@ -213,13 +214,13 @@ export function EvalRunsPanel() {
 
       {!mayRun && (
         <Alert variant="warning" className="mt-3">
-          평가 실행은 admin만 할 수 있습니다.
+          평가 실행은 관리자만 할 수 있습니다.
         </Alert>
       )}
 
       {mayRun && (
-        <div className="mt-4">
-          <div className="flex flex-wrap items-center gap-3">
+        <Card className="mt-4 p-5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <Button
               id={START_BUTTON_ID}
               variant="primary"
@@ -236,11 +237,11 @@ export function EvalRunsPanel() {
           <p id={START_NOTE_ID} tabIndex={-1} className="mt-2 text-sm text-slate-600 dark:text-slate-400 outline-none">
             {control.disabled && control.reason ? control.reason : status ? budgetNote(status) : REASON_LOADING}
           </p>
-        </div>
+        </Card>
       )}
 
       {showConfirmation && confirmation && (
-        <Card className="mt-3 p-4">
+        <Card className="mt-3 p-5">
           <div ref={confirmRef} tabIndex={-1} role="group" aria-labelledby="eval-confirm-title" className="outline-none">
             <p id="eval-confirm-title" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               {confirmation.title}
@@ -282,78 +283,82 @@ export function EvalRunsPanel() {
         {notice && <Alert variant="success">{notice}</Alert>}
       </div>
 
-      <h3 className="mt-6 text-sm font-semibold text-slate-800 dark:text-slate-200">실행 목록 (최신순)</h3>
-      {runs === null ? (
-        runsLoader.error ? null : <Skeleton label="평가 실행 불러오는 중" className="mt-3" />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          className="mt-3"
-          title="아직 평가 실행이 없습니다"
-          description="위의 버튼으로 첫 실행을 시작하세요."
-        />
-      ) : (
-        <Table className="mt-2">
-          <Table.Head>
-            <Table.Row>
-              <Table.HeaderCell>엔진 / 모델</Table.HeaderCell>
-              <Table.HeaderCell>세트</Table.HeaderCell>
-              <Table.HeaderCell>상태</Table.HeaderCell>
-              <Table.HeaderCell>통과 / 전체</Table.HeaderCell>
-              <Table.HeaderCell>지출 / 예산</Table.HeaderCell>
-              <Table.HeaderCell>시작한 사람</Table.HeaderCell>
-              <Table.HeaderCell>소요 시간</Table.HeaderCell>
-            </Table.Row>
-          </Table.Head>
-          <Table.Body>
-            {rows.map((row) => (
-              <ListRow
-                key={row.id}
-                as="tr"
-                selected={row.id === selectedId}
-                ariaLabel={`${row.engineText} ${row.modelText} ${row.startedAtText} 실행의 케이스 보기`}
-                onActivate={() => open(row.id)}
-              >
-                <Table.Cell>
-                  {row.engineText}
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.modelText}</div>
-                </Table.Cell>
-                <Table.Cell>
-                  {row.versionText}
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">프롬프트 {row.fingerprintText}</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.repairSettingText}</div>
-                </Table.Cell>
-                <Table.Cell>
-                  <Badge tone={row.statusTone}>{row.statusLabel}</Badge>
-                </Table.Cell>
-                <Table.Cell>{row.passedText}</Table.Cell>
-                <Table.Cell>{row.spendText}</Table.Cell>
-                <Table.Cell>
-                  {row.startedByText}
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.startedAtText}</div>
-                </Table.Cell>
-                <Table.Cell>{row.durationText}</Table.Cell>
-              </ListRow>
-            ))}
-          </Table.Body>
-        </Table>
-      )}
-      {polling && (
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          진행 중인 실행이 있어 {POLL_INTERVAL_MS / 1000}초마다 새로 읽습니다. 지출은 판정이 끝난 케이스까지만
-          합산됩니다.
-        </p>
-      )}
+      <Panel className="mt-4" headingLevel={3} title="실행 목록" titleNote="최신순">
+        {runs === null ? (
+          runsLoader.error ? null : <Skeleton label="평가 실행 불러오는 중" className="mt-3" />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            className="mt-3"
+            title="아직 평가 실행이 없습니다"
+            description="위의 버튼으로 첫 실행을 시작하세요."
+          />
+        ) : (
+          <Table className="mt-2 min-w-3xl">
+            <Table.Head>
+              <Table.Row>
+                <Table.HeaderCell>엔진 / 모델</Table.HeaderCell>
+                <Table.HeaderCell>세트</Table.HeaderCell>
+                <Table.HeaderCell>상태</Table.HeaderCell>
+                <Table.HeaderCell>통과 / 전체</Table.HeaderCell>
+                <Table.HeaderCell>지출 / 예산</Table.HeaderCell>
+                <Table.HeaderCell>시작한 사람</Table.HeaderCell>
+                <Table.HeaderCell>소요 시간</Table.HeaderCell>
+              </Table.Row>
+            </Table.Head>
+            <Table.Body>
+              {rows.map((row) => (
+                <ListRow
+                  key={row.id}
+                  as="tr"
+                  selected={row.id === selectedId}
+                  ariaLabel={`${row.engineText} ${row.modelText} ${row.startedAtText} 실행의 케이스 보기`}
+                  onActivate={() => open(row.id)}
+                >
+                  <Table.Cell>
+                    {row.engineText}
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.modelText}</div>
+                  </Table.Cell>
+                  <Table.Cell>
+                    {row.versionText}
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">프롬프트 {row.fingerprintText}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.repairSettingText}</div>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Badge tone={row.statusTone}>{row.statusLabel}</Badge>
+                  </Table.Cell>
+                  <Table.Cell>{row.passedText}</Table.Cell>
+                  <Table.Cell className="whitespace-nowrap">{row.spendText}</Table.Cell>
+                  <Table.Cell>
+                    {row.startedByText}
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.startedAtText}</div>
+                  </Table.Cell>
+                  <Table.Cell className="whitespace-nowrap">{row.durationText}</Table.Cell>
+                </ListRow>
+              ))}
+            </Table.Body>
+          </Table>
+        )}
+        {polling && (
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            진행 중인 실행이 있어 {POLL_INTERVAL_MS / 1000}초마다 새로 읽습니다. 지출은 판정이 끝난 케이스까지만
+            합산됩니다.
+          </p>
+        )}
+      </Panel>
 
       {selectedId !== null && (
-        <section className="mt-6" aria-label="선택한 실행의 케이스">
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-            선택한 실행의 케이스
-            {detailRow && (
-              <span className="ml-2 font-normal text-slate-600 dark:text-slate-400">
-                {detailRow.engineText} · {detailRow.modelText} · {detailRow.versionText} · 프롬프트 {detailRow.fingerprintText} · {detailRow.repairSettingText} · {detailRow.statusLabel}
-              </span>
-            )}
-          </h3>
+        <Panel
+          className="mt-4"
+          role="region"
+          aria-label="선택한 실행의 케이스"
+          headingLevel={3}
+          title="선택한 실행의 케이스"
+          titleNote={
+            detailRow
+              ? `${detailRow.engineText} · ${detailRow.modelText} · ${detailRow.versionText} · 프롬프트 ${detailRow.fingerprintText} · ${detailRow.repairSettingText} · ${detailRow.statusLabel}`
+              : undefined
+          }
+        >
           {outcomeNote && (
             <Alert variant="warning" className="mt-2">
               {outcomeNote}
@@ -379,15 +384,15 @@ export function EvalRunsPanel() {
                 {caseRows(detailRun.cases).map((c) => (
                   <Table.Row key={c.id}>
                     <Table.Cell>
-                      <code className="text-xs">{c.caseId}</code>
+                      <code className="font-mono text-xs">{c.caseId}</code>
                     </Table.Cell>
                     <Table.Cell>
                       <Badge tone={c.resultTone}>{c.resultLabel}</Badge>
                       {c.failureText && <div className="mt-1 text-xs text-slate-700 dark:text-slate-300">{c.failureText}</div>}
                     </Table.Cell>
-                    <Table.Cell>
+                    <Table.Cell className="min-w-56">
                       {c.checkLines.length > 0 ? (
-                        <ul className="space-y-0.5 text-xs text-slate-700 dark:text-slate-300">
+                        <ul className="text-xs leading-5 text-slate-700 dark:text-slate-300">
                           {c.checkLines.map((line, index) => (
                             <li key={index}>{line}</li>
                           ))}
@@ -400,10 +405,10 @@ export function EvalRunsPanel() {
                     <Table.Cell>{c.costText}</Table.Cell>
                     <Table.Cell>{c.tokensText}</Table.Cell>
                     <Table.Cell>{c.repairAttemptsText}</Table.Cell>
-                    <Table.Cell>{c.durationText}</Table.Cell>
-                    <Table.Cell>
+                    <Table.Cell className="whitespace-nowrap">{c.durationText}</Table.Cell>
+                    <Table.Cell className="whitespace-nowrap">
                       {c.buildPath ? (
-                        <TextLink to={c.buildPath} className="underline">
+                        <TextLink to={c.buildPath}>
                           빌드 보기
                         </TextLink>
                       ) : (
@@ -415,7 +420,7 @@ export function EvalRunsPanel() {
               </Table.Body>
             </Table>
           )}
-        </section>
+        </Panel>
       )}
     </div>
   );

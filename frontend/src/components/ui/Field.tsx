@@ -78,7 +78,7 @@ export function Field({
       >
         {label}
         {required && (
-          <span aria-hidden="true" className="text-danger">
+          <span aria-hidden="true" className="text-danger-strong dark:text-rose-300">
             {" "}
             *
           </span>
@@ -91,7 +91,7 @@ export function Field({
         </p>
       )}
       {error && (
-        <p id={errorId} role={errorLive ? "alert" : undefined} className="mt-1 text-xs text-danger">
+        <p id={errorId} role={errorLive ? "alert" : undefined} className="mt-1 text-xs text-danger-strong dark:text-rose-300">
           {error}
         </p>
       )}

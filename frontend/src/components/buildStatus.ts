@@ -15,3 +15,8 @@ export const NOT_IMPLEMENTED_BUILD_STATUS = "NOT_IMPLEMENTED";
 export function isBuildNotImplemented(status: unknown): boolean {
   return status === NOT_IMPLEMENTED_BUILD_STATUS;
 }
+
+/** What a build was for (`Build.type`). A type this build does not know is shown as it came. */
+export function buildTypeLabel(type: string): string {
+  return type === "create" ? "신규" : type === "modify" ? "수정" : type;
+}

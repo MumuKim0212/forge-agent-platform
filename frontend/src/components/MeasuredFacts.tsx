@@ -30,9 +30,9 @@ const MUTED = "text-xs text-slate-500 dark:text-slate-400";
 
 /**
  * One titled section. Unframed (the default) it is the plain `h4` heading the project timeline and the
- * unit tests render. `framed` (the approval detail's tabs) makes it its own bordered card with an
- * accent-bar heading, the project's `Panel` at level 3 (the pane's own heading is level 3 too, so the
- * outline skips nothing). The content is the same either way.
+ * unit tests render. `framed` (the approval detail's tabs) makes it a section of the pane, the
+ * project's `Panel` at level 3 (the pane's own heading is level 3 too, so the outline skips nothing).
+ * The content is the same either way.
  */
 function Section({ title, framed, children }: { title: string; framed?: boolean; children: ReactNode }) {
   if (framed) {
@@ -330,7 +330,7 @@ export function AgentSummary({
 }: {
   text: string | null | undefined;
   className?: string;
-  /** The agent's words in their own box, dashed and muted so they never read as a measured card. */
+  /** The agent's words in their own box, dashed and muted so they never read as a measured fact. */
   framed?: boolean;
 }) {
   const view = agentSummaryView(text);
@@ -339,11 +339,11 @@ export function AgentSummary({
     <details
       className={
         framed
-          ? "rounded-card border border-dashed border-slate-300 bg-slate-50 p-3 dark:border-slate-600 dark:bg-slate-800/60"
+          ? "mx-5 my-4 rounded-card border border-dashed border-slate-300 bg-slate-50 p-3 dark:border-slate-600 dark:bg-slate-800/60"
           : (className ?? "mt-4")
       }
     >
-      <summary className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">
+      <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-200">
         {view.label}
       </summary>
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">

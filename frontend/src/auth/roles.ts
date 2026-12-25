@@ -17,6 +17,17 @@ export const Role = {
 
 export type RoleName = (typeof Role)[keyof typeof Role];
 
+const ROLE_LABELS: Record<string, string> = {
+  [Role.REQUESTER]: "요청자",
+  [Role.APPROVER]: "승인자",
+  [Role.ADMIN]: "관리자",
+};
+
+/** A role in the words the screens use. A value this build does not know is shown as it came. */
+export function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role;
+}
+
 /** Total order: `requester < approver < admin`. */
 const RANK: Record<string, number> = {
   [Role.REQUESTER]: 1,

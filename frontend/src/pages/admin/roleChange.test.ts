@@ -19,6 +19,7 @@ import {
   roleApplyText,
   roleChangeFailureMessage,
 } from "./roleChange";
+import { roleLabel } from "../../auth/roles";
 
 describe("ROLE_OPTIONS — exactly the ladder, no free-form entry", () => {
   it("offers the three role values and nothing else", () => {
@@ -36,7 +37,7 @@ describe("ROLE_OPTIONS — exactly the ladder, no free-form entry", () => {
   it("labels each option, and the labels are not just the wire values", () => {
     for (const option of ROLE_OPTIONS) {
       expect(option.label.length, option.value).toBeGreaterThan(option.value.length);
-      expect(option.label).toContain(option.value);
+      expect(option.label).toContain(roleLabel(option.value));
     }
   });
 
@@ -81,10 +82,10 @@ describe("roleChangeFailureMessage", () => {
     // A test must pin the copy, not only the
     // criterion — this is the file's own prior gap.
     expect(roleChangeFailureMessage(400, "detail")).toBe(
-      "역할 값이 올바르지 않습니다. requester / approver / admin 중 하나여야 합니다.",
+      "역할 값이 올바르지 않습니다. 요청자 / 승인자 / 관리자 중 하나여야 합니다.",
     );
     expect(roleChangeFailureMessage(403, "detail")).toBe(
-      "역할 변경은 admin만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.",
+      "역할 변경은 관리자만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.",
     );
     expect(roleChangeFailureMessage(404, "detail")).toBe(
       "대상 사용자를 찾을 수 없습니다. 목록이 오래되었을 수 있으니 새로 고침 후 다시 시도하세요.",
@@ -163,9 +164,9 @@ describe("the per-row apply button's name", () => {
 
 describe("adminCountSentence: the backend's number, or nothing", () => {
   it("states the number it is given, zero and one included", () => {
-    expect(adminCountSentence(2)).toBe("현재 활성 admin: 2명.");
-    expect(adminCountSentence(1)).toBe("현재 활성 admin: 1명.");
-    expect(adminCountSentence(0)).toBe("현재 활성 admin: 0명.");
+    expect(adminCountSentence(2)).toBe("현재 활성 관리자: 2명.");
+    expect(adminCountSentence(1)).toBe("현재 활성 관리자: 1명.");
+    expect(adminCountSentence(0)).toBe("현재 활성 관리자: 0명.");
   });
 
   it("drops the sentence when the count is unknown instead of guessing one", () => {

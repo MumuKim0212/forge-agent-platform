@@ -13,25 +13,26 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  neutral: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+  // A wash, not a fixed grey, so the pill still shows on a selected (tinted) row.
+  neutral: "bg-slate-900/7 text-slate-700 dark:bg-white/10 dark:text-slate-200",
   success: "bg-success-subtle text-success-strong dark:bg-emerald-950 dark:text-emerald-300",
   danger: "bg-danger-subtle text-danger-strong dark:bg-rose-950 dark:text-rose-300",
   warning: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
-  accent: "bg-accent-subtle text-accent dark:bg-accent-subtle-dark dark:text-indigo-300",
+  accent: "bg-accent text-on-accent",
 };
 
 /**
- * The pill shape used for status/role labels.
- * Takes a `tone`, never a status or role value — `StatusBadge.tsx` and
- * the admin panels decide which tone a given status/role maps to,
+ * The tinted pill for a rating or a flag (a risk tier, a decision, a role). A status is a dot beside
+ * its word instead (`StatusBadge.tsx`).
+ * Takes a `tone`, never a status or role value — the callers decide which tone a given value maps to,
  * keeping that knowledge where it lives today.
  */
 export function Badge({ tone = "neutral", wrap = false, className, children, ...rest }: BadgeProps) {
   return (
     <span
       className={cx(
-        "inline-flex items-center px-2.5 py-0.5 text-xs font-semibold",
-        wrap ? "rounded-lg" : "whitespace-nowrap rounded-full",
+        "inline-flex items-center px-2 py-0.5 text-xs font-medium",
+        wrap ? "rounded-control" : "whitespace-nowrap rounded-full",
         TONE_CLASSES[tone],
         className,
       )}

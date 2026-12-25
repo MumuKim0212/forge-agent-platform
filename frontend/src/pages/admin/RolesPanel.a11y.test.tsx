@@ -84,8 +84,8 @@ describe("RolesPanel: the admin count is the API's, not a recount of the rows", 
 
     render(<RolesPanel />);
 
-    expect(await screen.findByText(/현재 활성 admin: 1명\./)).toBeInTheDocument();
-    expect(screen.queryByText(/현재 활성 admin: 3명/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/현재 활성 관리자: 1명\./)).toBeInTheDocument();
+    expect(screen.queryByText(/현재 활성 관리자: 3명/)).not.toBeInTheDocument();
   });
 
   it("follows the API value, not the rows: the same rows with a different answer show that answer", async () => {
@@ -93,7 +93,7 @@ describe("RolesPanel: the admin count is the API's, not a recount of the rows", 
 
     render(<RolesPanel />);
 
-    expect(await screen.findByText(/현재 활성 admin: 7명\./)).toBeInTheDocument();
+    expect(await screen.findByText(/현재 활성 관리자: 7명\./)).toBeInTheDocument();
   });
 
   it("shows no count when the read fails, rather than counting rows", async () => {
@@ -102,6 +102,6 @@ describe("RolesPanel: the admin count is the API's, not a recount of the rows", 
     render(<RolesPanel />);
 
     await screen.findByRole("combobox", { name: "홍길동 역할" });
-    expect(screen.queryByText(/현재 활성 admin/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/현재 활성 관리자/)).not.toBeInTheDocument();
   });
 });

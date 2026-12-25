@@ -7,6 +7,7 @@ import { Card } from "../../components/ui/Card";
 import { DescriptionList, type DescriptionListItem } from "../../components/ui/DescriptionList";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ListRow } from "../../components/ui/ListRow";
+import { Panel } from "../../components/ui/Panel";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Table } from "../../components/ui/Table";
 import type { Template } from "../../types/api";
@@ -80,50 +81,53 @@ export function TemplatesPanel() {
       {loading ? (
         <Skeleton label="템플릿 목록 불러오는 중" className="mt-4" />
       ) : templates.length === 0 ? (
-        <EmptyState className="mt-4" title="등록된 템플릿이 없습니다" />
+        <Card className="mt-4">
+          <EmptyState title="등록된 템플릿이 없습니다" />
+        </Card>
       ) : (
-        <div className="mt-3 flex flex-col gap-6 lg:flex-row lg:items-start">
-          <Table className="lg:flex-1">
-            <Table.Head>
-              <Table.Row>
-                <Table.HeaderCell>이름</Table.HeaderCell>
-                <Table.HeaderCell>스택</Table.HeaderCell>
-                <Table.HeaderCell>버전</Table.HeaderCell>
-                <Table.HeaderCell>사용 가능</Table.HeaderCell>
-              </Table.Row>
-            </Table.Head>
-            <Table.Body>
-              {templates.map((template) => {
-                const isSelected = template.id === selected?.id;
-                return (
-                  <ListRow
-                    key={template.id}
-                    as="tr"
-                    selected={isSelected}
-                    ariaLabel={`${template.name} 상세 보기`}
-                    onActivate={() => inspect(template.id)}
-                  >
-                    <Table.Cell>{template.name}</Table.Cell>
-                    <Table.Cell>{template.stack}</Table.Cell>
-                    <Table.Cell>{template.version}</Table.Cell>
-                    <Table.Cell>
-                      {template.enabled ? (
-                        <Badge tone="success">사용 가능</Badge>
-                      ) : (
-                        <Badge tone="neutral">사용 중지</Badge>
-                      )}
-                    </Table.Cell>
-                  </ListRow>
-                );
-              })}
-            </Table.Body>
-          </Table>
+        <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start">
+          <Card className="min-w-0 lg:flex-1">
+            <Table>
+              <Table.Head>
+                <Table.Row>
+                  <Table.HeaderCell>이름</Table.HeaderCell>
+                  <Table.HeaderCell>스택</Table.HeaderCell>
+                  <Table.HeaderCell>버전</Table.HeaderCell>
+                  <Table.HeaderCell>사용 가능</Table.HeaderCell>
+                </Table.Row>
+              </Table.Head>
+              <Table.Body>
+                {templates.map((template) => {
+                  const isSelected = template.id === selected?.id;
+                  return (
+                    <ListRow
+                      key={template.id}
+                      as="tr"
+                      selected={isSelected}
+                      ariaLabel={`${template.name} 상세 보기`}
+                      onActivate={() => inspect(template.id)}
+                    >
+                      <Table.Cell>{template.name}</Table.Cell>
+                      <Table.Cell>{template.stack}</Table.Cell>
+                      <Table.Cell>{template.version}</Table.Cell>
+                      <Table.Cell>
+                        {template.enabled ? (
+                          <Badge tone="success">사용 가능</Badge>
+                        ) : (
+                          <Badge tone="neutral">사용 중지</Badge>
+                        )}
+                      </Table.Cell>
+                    </ListRow>
+                  );
+                })}
+              </Table.Body>
+            </Table>
+          </Card>
 
           {selected && (
-            <Card className="p-4 lg:flex-1">
-              <h3 className="mb-2 text-base font-semibold text-slate-900 dark:text-white">템플릿 상세</h3>
-              <DescriptionList items={detailItems} />
-            </Card>
+            <Panel className="min-w-0 lg:flex-1" headingLevel={3} title="템플릿 상세">
+              <DescriptionList className="mt-1" items={detailItems} />
+            </Panel>
           )}
         </div>
       )}

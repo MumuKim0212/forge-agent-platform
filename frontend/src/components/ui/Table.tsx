@@ -62,12 +62,12 @@ function useScrollEdges() {
 }
 
 const EDGE_SHADOW =
-  "pointer-events-none absolute inset-y-0 w-5 transition-opacity from-slate-900/20 to-transparent dark:from-black/60";
+  "pointer-events-none absolute inset-y-0 w-5 transition-opacity from-slate-900/12 to-transparent dark:from-black/60";
 
 function Root({ className, children, ...rest }: TableHTMLAttributes<HTMLTableElement>) {
   const { scroller, edges, measure } = useScrollEdges();
   return (
-    <div className="relative">
+    <div className="relative mx-[calc(var(--inset,0px)*-1)]">
       <div ref={scroller} onScroll={measure} className="overflow-x-auto">
         <table className={cx("w-full border-collapse text-left", className)} {...rest}>
           {children}
@@ -89,7 +89,7 @@ function Root({ className, children, ...rest }: TableHTMLAttributes<HTMLTableEle
 
 function Head({ className, children, ...rest }: HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <thead className={cx("border-b border-slate-200 dark:border-slate-700", className)} {...rest}>
+    <thead className={cx("border-b border-slate-200 dark:border-slate-800", className)} {...rest}>
       {children}
     </thead>
   );
@@ -111,12 +111,16 @@ function Row({ className, children, ...rest }: HTMLAttributes<HTMLTableRowElemen
   );
 }
 
+/** The outer columns take the surrounding `Panel`'s padding, or a card's when there is no panel. */
+const OUTER_CELL = "first:pl-[var(--inset,1.25rem)] last:pr-[var(--inset,1.25rem)]";
+
 /** Mirrors the duplicated `head` constant: 12px, `slate-500`, left-aligned. */
 function HeaderCell({ className, children, ...rest }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
       className={cx(
-        "px-2 py-1.5 text-left text-xs font-medium text-slate-500 dark:text-slate-400",
+        "whitespace-nowrap px-3 py-2.5 text-left text-xs font-medium text-slate-500 dark:text-slate-400",
+        OUTER_CELL,
         className,
       )}
       {...rest}
@@ -129,7 +133,7 @@ function HeaderCell({ className, children, ...rest }: ThHTMLAttributes<HTMLTable
 /** Mirrors the duplicated `cell` constant: 14px, top-aligned. */
 function Cell({ className, children, ...rest }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={cx("px-2 py-1.5 align-top text-sm", className)} {...rest}>
+    <td className={cx("px-3 py-3 align-top text-sm", OUTER_CELL, className)} {...rest}>
       {children}
     </td>
   );

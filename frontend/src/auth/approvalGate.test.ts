@@ -197,6 +197,6 @@ describe("decisionBlockMessage — what the console says instead of the missing 
     expect(decisionBlockMessage("already_approved")).toBe(
       "이미 이 요청을 승인했습니다. 필요한 승인 수가 모이면 자동으로 승인 처리됩니다.",
     );
-    expect(decisionBlockMessage("role")).toBe("승인/반려는 approver 또는 admin 역할만 가능합니다.");
+    expect(decisionBlockMessage("role")).toBe("승인/반려는 승인자 또는 관리자 역할만 가능합니다.");
   });
 });

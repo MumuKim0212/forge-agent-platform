@@ -273,19 +273,19 @@ describe("the 요약 tab has no link and no control", () => {
   });
 });
 
-/** The card a section heading sits in: the project's `Panel` (a `Card`: rounded, bordered). */
-function cardOf(heading: HTMLElement): HTMLElement {
-  const card = heading.parentElement;
-  if (!card) throw new Error("the heading has no card");
-  return card;
+/** The section a heading names: the project's `Panel`, flat, because the pane it lies in is the card. */
+function sectionOf(heading: HTMLElement): HTMLElement {
+  const section = heading.parentElement;
+  if (!section) throw new Error("the heading has no section");
+  return section;
 }
 
-describe("every section is its own card (jsdom cannot see appearance, so structure and heading level only)", () => {
+describe("every section is its own block (jsdom cannot see appearance, so structure and heading level only)", () => {
   function sectionHeadings(): HTMLElement[] {
     return within(screen.getByRole("tabpanel")).getAllByRole("heading");
   }
 
-  it("gives 요약 a card each, in order: the request text, the measured facts, the PR, the agent notice", async () => {
+  it("gives 요약 a section each, in order: the request text, the measured facts, the PR, the agent notice", async () => {
     await openRow(ROW_A);
     const panel = screen.getByRole("tabpanel");
 
@@ -293,17 +293,14 @@ describe("every section is its own card (jsdom cannot see appearance, so structu
     expect(headings.map((h) => h.textContent)).toEqual(["요청 내용", "측정된 사실 · 한눈에", "PR", "에이전트 요약"]);
     for (const heading of headings) {
       expect(heading.tagName, heading.textContent ?? "").toBe("H3");
-      const card = cardOf(heading);
-      expect(card.className, heading.textContent ?? "").toContain("rounded-card");
-      expect(card.className, heading.textContent ?? "").toContain("border");
-      // The accent bar is part of the heading and is decoration.
-      expect(heading.querySelector("[aria-hidden=true]"), heading.textContent ?? "").not.toBeNull();
+      // No card inside the pane's card.
+      expect(sectionOf(heading).className, heading.textContent ?? "").not.toContain("rounded-card");
     }
-    // One card per section, and nothing else sits loose in the panel.
-    expect(Array.from(panel.children)).toEqual(headings.map(cardOf));
+    // One block per section, and nothing else sits loose in the panel.
+    expect(Array.from(panel.children)).toEqual(headings.map(sectionOf));
   });
 
-  it("leaves the PR card out when the row has no PR, and the notice card out when there is no agent summary", async () => {
+  it("leaves the PR out when the row has no PR, and the notice out when there is no agent summary", async () => {
     vi.mocked(approvalsApi.list).mockResolvedValue([{ ...summary("a1", "휴가 도구"), diff_ref: null }, summary("a2", "재고 도구")]);
     mockDetails({ a1: request("a1", { agent_summary: null }), a2: request("a2") });
     await openRow(ROW_A);
@@ -311,19 +308,18 @@ describe("every section is its own card (jsdom cannot see appearance, so structu
     expect(sectionHeadings().map((h) => h.textContent)).toEqual(["요청 내용", "측정된 사실 · 한눈에"]);
   });
 
-  it("gives 변경 one card, whose paths stay inside it", async () => {
+  it("gives 변경 one section, whose paths stay inside it", async () => {
     await openRow(ROW_A);
     await chooseTab(/^변경/);
 
     const headings = sectionHeadings();
     expect(headings.map((h) => h.textContent)).toEqual(["변경된 파일"]);
     expect(headings[0].tagName).toBe("H3");
-    expect(cardOf(headings[0]).className).toContain("rounded-card");
-    expect(cardOf(headings[0]).querySelectorAll("details")).toHaveLength(3);
+    expect(sectionOf(headings[0]).querySelectorAll("details")).toHaveLength(3);
     expect(screen.getByRole("tabpanel").children).toHaveLength(1);
   });
 
-  it("gives 점검 a card per section in the spec order, and the agent's words last in their own dashed box", async () => {
+  it("gives 점검 a block per section in the spec order, and the agent's words last in their own dashed box", async () => {
     mockDetails({
       a1: request("a1", { preview_start_failure: "UNEXPECTED", repair_attempts: 2 }),
       a2: request("a2"),
@@ -341,7 +337,7 @@ describe("every section is its own card (jsdom cannot see appearance, so structu
     ]);
     for (const heading of headings) {
       expect(heading.tagName, heading.textContent ?? "").toBe("H3");
-      expect(cardOf(heading).className, heading.textContent ?? "").toContain("rounded-card");
+      expect(sectionOf(heading).className, heading.textContent ?? "").not.toContain("rounded-card");
     }
     // The agent summary is found by its own label, never by position, and is the panel's last child.
     const agent = screen.getByText(AGENT_LABEL).closest("details");
@@ -349,17 +345,16 @@ describe("every section is its own card (jsdom cannot see appearance, so structu
     expect(agent!.className).toContain("border-dashed");
     expect(agent!.className).toContain("rounded-card");
     expect(panel.lastElementChild).toBe(agent);
-    expect(Array.from(panel.children)).toEqual([...headings.map(cardOf), agent]);
+    expect(Array.from(panel.children)).toEqual([...headings.map(sectionOf), agent]);
   });
 
-  it("gives 이력 one card, with an empty-state sentence when there are no decisions", async () => {
+  it("gives 이력 one section, with an empty-state sentence when there are no decisions", async () => {
     await openRow(ROW_A);
     await chooseTab(/^이력/);
 
     const headings = sectionHeadings();
     expect(headings.map((h) => h.textContent)).toEqual(["결정 이력"]);
-    expect(cardOf(headings[0]).className).toContain("rounded-card");
-    expect(cardOf(headings[0]).textContent).toContain("아직 기록된 결정이 없습니다.");
+    expect(sectionOf(headings[0]).textContent).toContain("아직 기록된 결정이 없습니다.");
   });
 });
 

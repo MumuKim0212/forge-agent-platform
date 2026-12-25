@@ -13,10 +13,12 @@ import { Input } from "../../components/ui/Input";
 import { Panel } from "../../components/ui/Panel";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
-import { StatTile } from "../../components/ui/StatTile";
+import { ShortId } from "../../components/ui/ShortId";
+import { StatGroup, StatTile } from "../../components/ui/StatTile";
 import { Table } from "../../components/ui/Table";
 import { cx } from "../../components/ui/cx";
 import { visibleControls } from "../../components/ui/visibleControls";
+import { formatDateTime } from "../../components/formatTime";
 import type { PlatformUsage, SubjectUsage, UsageReport } from "../../types/api";
 import { CostDashboardSection } from "./CostDashboardSection";
 import { panelErrorMessage } from "./panelError";
@@ -88,7 +90,7 @@ function Spend({ line }: { line: SubjectUsage }) {
 
   return (
     <span>
-      <strong className="text-slate-900 dark:text-white">{formatUsd(line.spend_usd)}</strong>
+      <strong className="font-medium text-slate-900 dark:text-white">{formatUsd(line.spend_usd)}</strong>
       {display.kind === "partially-unmeasured" && (
         <Badge tone="warning" className="ml-2" title={QUOTA_WORDING.unmeasuredExplanation}>
           {QUOTA_WORDING.unmeasured} {display.unmeasuredCount}건 제외
@@ -128,7 +130,7 @@ function Limit({ line }: { line: SubjectUsage }) {
       <span
         className={cx(
           "text-xs",
-          display.kind === "override" ? "text-accent dark:text-indigo-400" : "text-slate-500 dark:text-slate-400",
+          display.kind === "override" ? "font-medium text-accent" : "text-slate-500 dark:text-slate-400",
         )}
       >
         ({sourceLabel})
@@ -147,15 +149,18 @@ function Breach({ inBreach }: { inBreach: boolean }) {
   return <Badge tone="danger">{QUOTA_WORDING.breach}</Badge>;
 }
 
-/** The breach tile's value: two deliberate lines, so it reads the same at any tile width.
+const NO_BREACH = "font-normal text-slate-500 dark:text-slate-400";
+
+/** The breach tile's value: two deliberate lines, so it reads the same at any tile width. Only a count
+ * above zero takes the tile's colour.
  * The hidden separator keeps the spoken form "프로젝트 N, 사용자 M" (the lines are
  * separate blocks, so a reader would otherwise run the two counts together). */
 function BreachCounts({ projects, users }: { projects: number; users: number }) {
   return (
     <>
-      <div>프로젝트 {projects}</div>
+      <div className={cx("text-base leading-6", projects === 0 && NO_BREACH)}>프로젝트 {projects}</div>
       <span className="sr-only">, </span>
-      <div>사용자 {users}</div>
+      <div className={cx("text-base leading-6", users === 0 && NO_BREACH)}>사용자 {users}</div>
     </>
   );
 }
@@ -231,31 +236,30 @@ export function UsagePanel() {
       return (
         <Table.Row
           key={subjectId ?? "unattributed"}
-          className={unattributed ? "bg-amber-50 dark:bg-amber-950/20" : undefined}
+          className={unattributed ? "bg-slate-50 dark:bg-slate-800/40" : undefined}
         >
-          <Table.Cell>
+          <Table.Cell className="min-w-40">
             {unattributed ? (
               <>
-                <strong className="text-slate-900 dark:text-white">{QUOTA_WORDING.unattributed}</strong>
+                <strong className="font-medium text-slate-900 dark:text-white">{QUOTA_WORDING.unattributed}</strong>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
                   {QUOTA_WORDING.unattributedExplanation}
                 </div>
               </>
             ) : (
               <>
-                {names[subjectId ?? ""] ?? subjectId}
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">{subjectId}</div>
+                {names[subjectId ?? ""] ?? subjectId} {subjectId !== null && <ShortId>{subjectId}</ShortId>}
               </>
             )}
           </Table.Cell>
-          <Table.Cell>
+          <Table.Cell className="whitespace-nowrap">
             <Spend line={line} />
           </Table.Cell>
           <Table.Cell>{line.build_count}</Table.Cell>
-          <Table.Cell>
+          <Table.Cell className="whitespace-nowrap">
             <Limit line={line} />
           </Table.Cell>
-          <Table.Cell>
+          <Table.Cell className="whitespace-nowrap">
             <Breach inBreach={line.in_breach} />
           </Table.Cell>
           {mayEditQuota && (
@@ -263,11 +267,12 @@ export function UsagePanel() {
               {unattributed || subjectId === null ? (
                 <span className="text-xs text-slate-500 dark:text-slate-400">{QUOTA_WORDING.noLimit}</span>
               ) : (
-                <div className="flex items-center gap-2">
+                <div className="-my-1.5 flex items-center gap-2">
                   {/* Input is w-full, so its width comes from this box; shrink-0 keeps the panel's
                       padding from squeezing it (the table's own scroller takes the overflow). */}
-                  <div className="w-32 shrink-0">
+                  <div className="w-28 shrink-0">
                     <Input
+                      compact
                       value={overrides[subjectId] ?? ""}
                       onChange={(e) => setOverrides({ ...overrides, [subjectId]: e.target.value })}
                       placeholder={
@@ -280,6 +285,7 @@ export function UsagePanel() {
                   </div>
                   <Button
                     variant="secondary"
+                    size="sm"
                     busy={saving === subjectId}
                     aria-label={quotaApplyLabel(rowName, saving === subjectId)}
                     onClick={() => applyQuota(kind, subjectId)}
@@ -329,16 +335,16 @@ export function UsagePanel() {
       {loading && <Skeleton label="사용량 불러오는 중" className="mt-4" />}
 
       {summary && (
-        <section className="mt-4">
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+        <section className="mt-6">
+          <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">
             플랫폼 합계{" "}
             <span className="text-sm font-normal text-slate-600 dark:text-slate-400">— {formatMonthWindow(summary.window)}</span>
           </h3>
-          <p className="-mt-1 text-xs text-slate-600 dark:text-slate-400">
-            집계 구간: {new Date(summary.window.starts_at).toLocaleString()} ~{" "}
-            {new Date(summary.window.ends_at).toLocaleString()} (끝 시각 제외)
+          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+            집계 구간: {formatDateTime(summary.window.starts_at)} ~ {formatDateTime(summary.window.ends_at)} (끝 시각
+            제외)
           </p>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatGroup className="mt-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile
               label="전체 지출"
               value={formatUsd(summary.total_spend_usd)}
@@ -367,9 +373,11 @@ export function UsagePanel() {
                 <BreachCounts projects={summary.projects_in_breach.length} users={summary.users_in_breach.length} />
               }
             />
-          </div>
+          </StatGroup>
         </section>
       )}
+
+      <CostDashboardSection month={month} reloadToken={reloadToken} />
 
       {quotaError && (
         <Alert variant="error" live className="mt-3">
@@ -407,8 +415,6 @@ export function UsagePanel() {
           </UsageTable>
         </Panel>
       )}
-
-      <CostDashboardSection month={month} reloadToken={reloadToken} />
     </div>
   );
 }

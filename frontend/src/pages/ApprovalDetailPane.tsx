@@ -26,6 +26,7 @@ import {
   RequestTextSection,
   SmokeChecksSection,
 } from "../components/MeasuredFacts";
+import { formatDateTime } from "../components/formatTime";
 import { Alert, Badge, Button, Card, Field, Input, Panel, StatTile, TabPanel, Tabs, cx } from "../components/ui";
 import { FOCUS_RING } from "../components/ui/focusRing";
 import { visibleControls } from "../components/ui/visibleControls";
@@ -63,10 +64,10 @@ export interface ApprovalDetailPaneProps {
   acting: boolean;
 }
 
-// The height: from `md` up the pane is as tall as the screen minus what sits above it on the page
-// (the shell's top bar, the page title and the risk key: about 13.5rem when nothing is announced
-// above the columns), so the action bar is on screen without scrolling the page; it also sticks, so
-// after the page scrolls it stays in view. Below `md` it stacks in the flow with no fixed height.
+// The height: from `lg` up the pane is as tall as the screen minus what sits above it on the page
+// (the page title and the risk key: about 11rem when nothing is announced above the columns) and a
+// margin under it, so the action bar is on screen without scrolling the page; it also sticks, so
+// after the page scrolls it stays in view. Below `lg` it stacks in the flow with no fixed height.
 /**
  * The pane keeps its tab in its own state, and the caller keys it by the request's id: choosing
  * another request mounts a fresh pane on 요약, while a decision on the open request (same id) keeps
@@ -79,7 +80,7 @@ export function ApprovalDetailPane(props: ApprovalDetailPaneProps) {
     <Card
       role="region"
       aria-labelledby={HEADING_ID}
-      className="flex w-full flex-1 flex-col overflow-hidden md:sticky md:top-4 md:h-[calc(100vh-15rem)] md:min-h-[28rem]"
+      className="flex flex-col overflow-hidden lg:sticky lg:top-6 lg:h-[calc(100dvh-13rem)] lg:min-h-[28rem]"
     >
       <PaneHeader {...props} />
       <Tabs
@@ -87,7 +88,7 @@ export function ApprovalDetailPane(props: ApprovalDetailPaneProps) {
         tabs={detailTabs(request)}
         activeId={tab}
         onChange={setTab}
-        className="shrink-0 px-4"
+        className="shrink-0 px-2"
       />
       {/* The scrolling area: a named region a keyboard can reach and scroll. Only the active panel is
           mounted inside it. */}
@@ -95,9 +96,9 @@ export function ApprovalDetailPane(props: ApprovalDetailPaneProps) {
         role="region"
         aria-label="요청 상세 내용"
         tabIndex={0}
-        className={cx("min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3", FOCUS_RING)}
+        className={cx("min-h-0 flex-1 overflow-y-auto focus-visible:ring-inset", FOCUS_RING)}
       >
-        <TabPanel idBase={ID_BASE} tabId={tab} focusable={false} className="space-y-3">
+        <TabPanel idBase={ID_BASE} tabId={tab} focusable={false} className="divide-y divide-slate-100 dark:divide-slate-800">
           <ActiveTab tab={tab} {...props} />
         </TabPanel>
       </div>
@@ -109,24 +110,29 @@ export function ApprovalDetailPane(props: ApprovalDetailPaneProps) {
 function PaneHeader({ request, projectName, requesterName }: ApprovalDetailPaneProps) {
   const chips = verdictChips(request);
   return (
-    <div className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-4 dark:border-slate-700">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+    <div className="shrink-0">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-5 pt-4">
         <h3 id={HEADING_ID} className="text-base font-semibold text-slate-900 dark:text-slate-100">
           요청 상세
         </h3>
         {projectName !== null && (
-          <span className="text-sm font-medium text-slate-800 dark:text-slate-100">{projectName}</span>
+          <span className="text-sm text-slate-700 dark:text-slate-200">{projectName}</span>
         )}
-        <span className={MUTED}>ID: {request.id}</span>
       </div>
-      <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">
+      <p className="mt-2 px-5 text-sm leading-7 text-slate-700 dark:text-slate-200">
         위험도: <Badge tone={riskTierTone(request.risk_tier)}>{riskTierLabel(request.risk_tier)}</Badge> · 상태:{" "}
         <Badge tone={approvalStatusTone(request.status)}>{approvalStatusLabel(request.status)}</Badge> · 필요 승인
         수: {request.required_approvals}
         {requesterName !== null && <> · 요청자: {requesterName}</>}
       </p>
-      {/* Four verdicts, text only: a label and a value, no icon. They are neither links nor buttons. */}
-      <div role="group" aria-label="점검 결과 요약" className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
+      <p className="mt-0.5 px-5 pb-4 font-mono text-[11px] break-all text-slate-500 dark:text-slate-400">ID: {request.id}</p>
+      {/* Four verdicts, text only: a label and a value, no icon. They are neither links nor buttons.
+          One strip divided by hairlines, edge to edge between the facts and the tabs. */}
+      <div
+        role="group"
+        aria-label="점검 결과 요약"
+        className="grid grid-cols-2 gap-px border-y border-slate-200 bg-slate-200 sm:grid-cols-4 dark:border-slate-800 dark:bg-slate-800"
+      >
         {chips.map((chip) => (
           <StatTile
             key={chip.id}
@@ -154,7 +160,7 @@ function ActiveTab({ tab, request, diffRef }: { tab: DetailTabId } & ApprovalDet
 }
 
 /**
- * 요약: the request text, one card of measured-fact rows, the PR, and the agent notice, each its own card.
+ * 요약: the request text, the measured-fact rows, the PR, and the agent notice, each its own section.
  * Plain text throughout: no link and no control, the other tabs hold the detail and nothing here switches to
  * them. Each row reads once (`summaryRows` decides which rows carry a label).
  */
@@ -186,7 +192,7 @@ function SummaryTab({ request, diffRef }: { request: ApprovalRequest; diffRef: s
         </Panel>
       )}
       {agentNotice !== null && (
-        <Panel title="에이전트 요약" headingLevel={3} compact className="border-dashed">
+        <Panel title="에이전트 요약" headingLevel={3} compact>
           <p className={`mt-2 ${MUTED}`}>{agentNotice}</p>
         </Panel>
       )}
@@ -218,7 +224,7 @@ function HistoryTab({ request }: { request: ApprovalRequest }) {
         <ul className="mt-2 space-y-1 text-sm">
           {request.decisions.map((d) => (
             <li key={d.id}>
-              {decisionLabel(d.decision)} — {new Date(d.created_at).toLocaleString()}
+              {decisionLabel(d.decision)} — {formatDateTime(d.created_at)}
               {d.comment && (
                 <div className="text-slate-500 dark:text-slate-400">코멘트: {visibleControls(d.comment)}</div>
               )}
@@ -252,7 +258,7 @@ function ActionBar({
     <div
       role="group"
       aria-label="결정"
-      className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/60"
+      className="shrink-0 border-t border-slate-200 px-5 py-4 dark:border-slate-800"
     >
       {errorMessage && (
         <Alert variant="error" live className="mb-2">

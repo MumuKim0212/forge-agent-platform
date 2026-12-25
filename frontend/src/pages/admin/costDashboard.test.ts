@@ -84,6 +84,8 @@ describe("niceCeiling", () => {
     [0.3, 0.5],
     [1, 1],
     [1.2, 2],
+    [2.35, 2.5],
+    [0.022, 0.05], // no 0.025: half of it would not be whole cents
     [3, 5],
     [5.01, 10],
     [42, 50],

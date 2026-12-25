@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { projectsApi } from "../api/projects";
 import { usersApi } from "../api/users";
+import { formatDate, formatDateTime } from "../components/formatTime";
 import { StatusBadge } from "../components/StatusBadge";
 import { Alert, ButtonLink, Card, EmptyState, Skeleton, Table, TextLink } from "../components/ui";
 import { visibleControls } from "../components/ui/visibleControls";
@@ -78,7 +79,7 @@ export function ProjectRegistryPage() {
           }
         />
       ) : (
-        <Card className="p-2">
+        <Card>
           <Table className="min-w-2xl">
             <Table.Head>
               <Table.Row>
@@ -107,8 +108,12 @@ export function ProjectRegistryPage() {
                     <Table.Cell>
                       <StatusBadge status={project.status} />
                     </Table.Cell>
-                    <Table.Cell className="whitespace-nowrap">{new Date(project.created_at).toLocaleString()}</Table.Cell>
-                    <Table.Cell className="whitespace-nowrap">{new Date(project.last_active_at).toLocaleString()}</Table.Cell>
+                    <Table.Cell className="whitespace-nowrap text-slate-600 dark:text-slate-300">
+                      {formatDate(project.created_at)}
+                    </Table.Cell>
+                    <Table.Cell className="whitespace-nowrap text-slate-600 dark:text-slate-300">
+                      {formatDateTime(project.last_active_at)}
+                    </Table.Cell>
                   </Table.Row>
                 );
               })}

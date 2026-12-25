@@ -162,13 +162,14 @@ export interface ChartGeometry {
   baselineY: number;
 }
 
-/** The smallest of 1, 2, 5 x 10^k that is >= `value` (and >= 1 when there is nothing to
- * scale), so the axis tops out on a round number. */
+/** The smallest of 1, 2, 2.5, 5 x 10^k that is >= `value` (and >= 1 when there is nothing to
+ * scale), so the axis tops out on a round number. 2.5 only from a dollar up: the axis also labels
+ * half of it, which has to be whole cents. */
 export function niceCeiling(value: number): number {
   if (!(value > 0)) return 1;
   const exponent = Math.floor(Math.log10(value));
   const base = 10 ** exponent;
-  for (const step of [1, 2, 5, 10]) {
+  for (const step of base >= 1 ? [1, 2, 2.5, 5, 10] : [1, 2, 5, 10]) {
     if (step * base >= value) return step * base;
   }
   return 10 * base;

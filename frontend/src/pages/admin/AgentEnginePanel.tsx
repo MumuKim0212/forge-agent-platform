@@ -7,6 +7,7 @@ import { useIdentity } from "../../context/IdentityContext";
 import { Alert } from "../../components/ui/Alert";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Table } from "../../components/ui/Table";
 import type { AgentEngineSelection } from "../../types/api";
@@ -83,12 +84,12 @@ export function AgentEnginePanel() {
   return (
     <div>
       <p className="text-sm text-slate-600 dark:text-slate-400">빌드를 실행하는 에이전트 엔진을 고릅니다.</p>
-      <Alert variant="warning" className="mt-3">
+      <Alert variant="info" className="mt-3">
         {CHANGE_SCOPE_NOTICE}
       </Alert>
       {!mayChoose && (
         <Alert variant="warning" className="mt-3">
-          엔진 선택은 admin만 가능합니다. 아래 목록은 조회 전용입니다.
+          엔진 선택은 관리자만 가능합니다. 아래 목록은 조회 전용입니다.
         </Alert>
       )}
 
@@ -113,55 +114,59 @@ export function AgentEnginePanel() {
       ) : (
         selection && (
           <>
-            <Table className="mt-3">
-              <Table.Head>
-                <Table.Row>
-                  <Table.HeaderCell>엔진</Table.HeaderCell>
-                  <Table.HeaderCell>상태</Table.HeaderCell>
-                  <Table.HeaderCell>모델</Table.HeaderCell>
-                  <Table.HeaderCell>샌드박스 이미지</Table.HeaderCell>
-                  <Table.HeaderCell>선택</Table.HeaderCell>
-                </Table.Row>
-              </Table.Head>
-              <Table.Body>
-                {rows.map((row) => (
-                  <Table.Row key={row.engine}>
-                    <Table.Cell>
-                      {row.label}
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.engine}</div>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Badge tone={row.available ? "success" : "warning"}>{row.availabilityText}</Badge>
-                    </Table.Cell>
-                    <Table.Cell>{row.modelText}</Table.Cell>
-                    <Table.Cell>
-                      <code className="text-xs">{row.image}</code>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="flex items-center gap-2">
-                        {row.selected && <Badge tone="accent">선택됨</Badge>}
-                        {mayChoose && row.canSelect && (
-                          <Button
-                            variant="secondary"
-                            busy={saving === row.engine}
-                            disabled={saving !== null}
-                            onClick={() => choose(row.engine)}
-                            aria-label={`${row.label} 엔진 선택`}
-                          >
-                            {saving === row.engine ? "변경 중..." : "선택"}
-                          </Button>
-                        )}
-                      </div>
-                      {row.selectedButUnavailable && (
-                        <Alert variant="warning" className="mt-2">
-                          {SELECTED_BUT_UNAVAILABLE_NOTICE}
-                        </Alert>
-                      )}
-                    </Table.Cell>
+            {rows.some((row) => row.selectedButUnavailable) && (
+              <Alert variant="warning" className="mt-3">
+                {SELECTED_BUT_UNAVAILABLE_NOTICE}
+              </Alert>
+            )}
+            <Card className="mt-3">
+              <Table>
+                <Table.Head>
+                  <Table.Row>
+                    <Table.HeaderCell>엔진</Table.HeaderCell>
+                    <Table.HeaderCell>상태</Table.HeaderCell>
+                    <Table.HeaderCell>모델</Table.HeaderCell>
+                    <Table.HeaderCell>샌드박스 이미지</Table.HeaderCell>
+                    <Table.HeaderCell>선택</Table.HeaderCell>
                   </Table.Row>
-                ))}
-              </Table.Body>
-            </Table>
+                </Table.Head>
+                <Table.Body>
+                  {rows.map((row) => (
+                    <Table.Row key={row.engine}>
+                      <Table.Cell className="whitespace-nowrap">
+                        <strong className="font-medium text-slate-900 dark:text-white">{row.label}</strong>
+                        <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{row.engine}</div>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <Badge tone={row.available ? "success" : "warning"}>{row.availabilityText}</Badge>
+                      </Table.Cell>
+                      <Table.Cell className="whitespace-nowrap">{row.modelText}</Table.Cell>
+                      <Table.Cell className="whitespace-nowrap">
+                        <code className="font-mono text-xs">{row.image}</code>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <div className="flex items-center gap-2">
+                          {row.selected && <Badge tone="accent">선택됨</Badge>}
+                          {mayChoose && row.canSelect && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="-my-1.5"
+                              busy={saving === row.engine}
+                              disabled={saving !== null}
+                              onClick={() => choose(row.engine)}
+                              aria-label={`${row.label} 엔진 선택`}
+                            >
+                              {saving === row.engine ? "변경 중..." : "선택"}
+                            </Button>
+                          )}
+                        </div>
+                      </Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+            </Card>
             {provenance && <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">{provenance}</p>}
           </>
         )

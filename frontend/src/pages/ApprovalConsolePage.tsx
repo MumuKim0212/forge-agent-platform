@@ -9,7 +9,7 @@ import {
   isApprovalPending,
   rejectBlock,
 } from "../auth/approvalGate";
-import { canOpenApprovalConsole } from "../auth/roles";
+import { canOpenApprovalConsole, roleLabel } from "../auth/roles";
 import {
   approvalStatusLabel,
   approvalStatusTone,
@@ -19,8 +19,9 @@ import {
   riskTierLabel,
   riskTierTone,
 } from "../components/approvalDisplay";
-import { Alert, Badge, Button, Card, EmptyState, ListRow, Skeleton, linkClassName } from "../components/ui";
+import { Alert, Badge, Button, Card, EmptyState, ListRow, Skeleton, cx, linkClassName } from "../components/ui";
 import { visibleControls } from "../components/ui/visibleControls";
+import { formatDateTime } from "../components/formatTime";
 import { changedCountsLine } from "../components/measuredFactsLines";
 import { policyCheckLabels } from "../components/policyCheckDisplay";
 import { previewStartFailureLabel } from "../components/previewStartFailure";
@@ -58,7 +59,7 @@ export function ApprovalConsolePage() {
         title="승인 콘솔은 승인자와 관리자만 사용할 수 있습니다"
         description={
           <>
-            현재 역할: {currentUser?.role ?? "없음"}. 내 요청의 상태는 프로젝트 화면의 타임라인에서 볼 수
+            현재 역할: {currentUser ? roleLabel(currentUser.role) : "없음"}. 내 요청의 상태는 프로젝트 화면의 타임라인에서 볼 수
             있습니다.
           </>
         }
@@ -236,22 +237,26 @@ function ApprovalConsole() {
                   {errorMessage}
                 </Alert>
               )}
-              <div className="flex flex-col items-start gap-6 md:flex-row">
-                <div className="flex-1 self-stretch">
+              <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+                <div>
                   <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     대기 중 ({pending.length})
                   </h3>
                   {pending.length === 0 ? (
-                    <EmptyState tone="neutral" title="승인 대기 항목이 없습니다" className="mt-2" />
+                    <Card className="mt-3">
+                      <EmptyState tone="neutral" title="승인 대기 항목이 없습니다" />
+                    </Card>
                   ) : (
                     <ApprovalList items={pending} onSelect={openDetail} selectedId={selected?.id} />
                   )}
 
-                  <h3 className="mt-6 text-base font-semibold text-slate-900 dark:text-slate-100">
+                  <h3 className="mt-8 text-base font-semibold text-slate-900 dark:text-slate-100">
                     최근 처리됨 ({decided.length})
                   </h3>
                   {decided.length === 0 ? (
-                    <EmptyState tone="neutral" title="처리된 항목이 없습니다" className="mt-2" />
+                    <Card className="mt-3">
+                      <EmptyState tone="neutral" title="처리된 항목이 없습니다" />
+                    </Card>
                   ) : (
                     <ApprovalList items={decided} onSelect={openDetail} selectedId={selected?.id} />
                   )}
@@ -259,9 +264,9 @@ function ApprovalConsole() {
 
                 {!selected && (
                   // Plain text, no heading and no live region: it says where the detail will appear.
-                  // Below `md` the detail stacks under the lists, where an empty card would only push
-                  // them down, so it is hidden there.
-                  <Card className="hidden w-full flex-1 p-4 md:block">
+                  // Below `lg` the detail stacks under the lists, where an empty card would only push
+                  // them down, so it is hidden there. The top margin puts it level with the first list.
+                  <Card className="mt-9 hidden px-5 py-16 text-center lg:block">
                     <p className="text-sm text-slate-500 dark:text-slate-400">
                       목록에서 요청을 선택하면 상세가 여기에 표시됩니다.
                     </p>
@@ -297,17 +302,17 @@ function ApprovalConsole() {
 /** The key to the risk badges on the rows: static text beside plain badges, no live region. */
 function RiskLegend() {
   return (
-    <div className="mb-4 text-xs text-slate-600 dark:text-slate-300">
+    <div className="mb-7 text-xs text-slate-600 dark:text-slate-300">
       <p className="font-medium text-slate-700 dark:text-slate-200">{RISK_LEGEND_LEAD}</p>
-      <ul className="mt-1 flex list-none flex-col gap-1 p-0 md:flex-row md:flex-wrap md:gap-x-5">
+      <ul className="mt-2 flex list-none flex-col gap-1.5 p-0 md:flex-row md:flex-wrap md:gap-x-5">
         {riskLegendItems().map((item) => (
-          <li key={item.tier} className="flex items-start gap-2">
+          <li key={item.tier} className="flex items-baseline gap-2">
             <Badge tone={riskTierTone(item.tier)}>{item.label}</Badge>
             <span>{item.description}</span>
           </li>
         ))}
       </ul>
-      <p className="mt-1">{RISK_LEGEND_CLOSING}</p>
+      <p className="mt-2">{RISK_LEGEND_CLOSING}</p>
     </div>
   );
 }
@@ -322,65 +327,60 @@ function ApprovalList({
   selectedId?: string;
 }) {
   return (
-    <ul className="mt-2 list-none space-y-2 p-0">
-      {items.map((a) => {
-        const isSelected = a.id === selectedId;
-        return (
+    <Card className="mt-3 overflow-hidden">
+      <ul className="list-none divide-y divide-slate-100 p-0 dark:divide-slate-800">
+        {items.map((a) => (
           <ListRow
             key={a.id}
-            selected={isSelected}
+            selected={a.id === selectedId}
             ariaLabel={`${visibleControls(a.project_name)} 요청 상세 보기`}
             onActivate={() => onSelect(a.id)}
-            className="block rounded-card border border-slate-200 p-3 text-sm dark:border-slate-700"
+            className="block px-4 py-3.5"
           >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <strong className="font-medium text-slate-900 dark:text-slate-100">
-                  {visibleControls(a.project_name)}
-                </strong>{" "}
-                <Badge tone={riskTierTone(a.risk_tier)}>{riskTierLabel(a.risk_tier)}</Badge>{" "}
-                <Badge tone={approvalStatusTone(a.status)}>{approvalStatusLabel(a.status)}</Badge>
-              </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <strong className="min-w-0 text-sm font-medium text-slate-900 dark:text-slate-100">
+                {visibleControls(a.project_name)}
+              </strong>
               {/* A visual cue that the row opens the detail; the row's own aria-label already says so. */}
               <span aria-hidden="true" className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
                 상세 ›
               </span>
             </div>
-            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              요청자: {visibleControls(a.requester_name)} · {new Date(a.created_at).toLocaleString()}
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <Badge tone={riskTierTone(a.risk_tier)}>{riskTierLabel(a.risk_tier)}</Badge>
+              <Badge tone={approvalStatusTone(a.status)}>{approvalStatusLabel(a.status)}</Badge>
+              <span>
+                요청자: {visibleControls(a.requester_name)} · {formatDateTime(a.created_at)}
+              </span>
             </div>
             {a.flagged_checks.length > 0 && (
-              <Alert variant="warning" className="mt-2">
+              <p className="mt-2 text-xs font-medium text-slate-800 dark:text-slate-100">
                 지적된 검사: {policyCheckLabels(a.flagged_checks)}
-              </Alert>
+              </p>
             )}
             {changedCountsLine(a.changed_counts) && (
-              <div className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                {changedCountsLine(a.changed_counts)}
-              </div>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{changedCountsLine(a.changed_counts)}</p>
             )}
-            <div className="mt-1 text-xs">
-              {a.diff_ref && <span className="mr-3">PR: {a.diff_ref}</span>}
+            <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-600 dark:text-slate-300">
+              {a.diff_ref && <span className="min-w-0 break-all">PR: {a.diff_ref}</span>}
               {a.preview_url && (
                 <a
                   href={a.preview_url}
                   target="_blank"
                   rel="noreferrer"
                   onClick={(e) => e.stopPropagation()}
-                  className={linkClassName()}
+                  className={cx(linkClassName(), "whitespace-nowrap")}
                 >
                   프리뷰 열기
                 </a>
               )}
               {!a.preview_url && a.preview_start_failure && (
-                <span className="text-slate-600 dark:text-slate-300">
-                  {previewStartFailureLabel(a.preview_start_failure)}
-                </span>
+                <span>{previewStartFailureLabel(a.preview_start_failure)}</span>
               )}
             </div>
           </ListRow>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+    </Card>
   );
 }

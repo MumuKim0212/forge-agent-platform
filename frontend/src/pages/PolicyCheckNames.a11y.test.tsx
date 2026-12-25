@@ -134,7 +134,7 @@ describe("the project timeline's policy entry", () => {
     );
 
     const text = container.textContent ?? "";
-    expect(text).toContain("정책 검사: 위험도");
+    expect(text).toContain("정책 검사위험도 높음");
     expect(text).toContain("지적된 검사: 외부 접속, sast");
     expect(text).not.toContain("egress_detection");
     expect(text).not.toContain("템플릿 규칙");
@@ -186,7 +186,7 @@ describe("the configuration tab's tier rows", () => {
     expect(detailOf("높음 위험도로 올리는 검사")).toContain("비밀·개인정보 (secrets_pii), 외부 접속 (egress_detection)");
     expect(screen.getByText("중간 위험도 필요 승인 수")).toBeInTheDocument();
     expect(screen.getByText("높음 위험도 필요 승인 수")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "정책 게이트 — 위험도 판정 기준" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "정책 게이트 위험도 판정 기준" })).toBeInTheDocument();
     expect(container.textContent).not.toContain("티어");
   });
 });

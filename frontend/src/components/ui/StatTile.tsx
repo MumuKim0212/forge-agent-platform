@@ -19,16 +19,15 @@ export interface StatTileProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
 
 const VALUE_TONE_CLASSES: Record<StatTileTone, string> = {
   neutral: "text-slate-900 dark:text-white",
-  success: "text-success dark:text-emerald-400",
+  success: "text-emerald-700 dark:text-emerald-400",
   danger: "text-danger dark:text-rose-400",
-  warning: "text-amber-600 dark:text-amber-400",
-  accent: "text-accent dark:text-indigo-400",
+  warning: "text-amber-700 dark:text-amber-400",
+  accent: "text-accent",
 };
 
 /**
- * The stat-tile grid shape both mockups draw (`admin_console.html:153-170`'s
- * label/value/note card) — `UsagePanel`'s platform summary and
- * `DeploymentHealthPanel`'s project counts are its two callers.
+ * One label/value/note cell of a `StatGroup`. It has no border of its own: the group is one surface
+ * divided by hairlines, not a row of separate cards.
  * Carries no role/status/ownership logic: `tone` is a colour choice a
  * caller makes, the same shape as `Badge`'s `tone`.
  */
@@ -37,18 +36,35 @@ export function StatTile({ label, value, note, tone = "neutral", size = "default
   return (
     <div
       className={cx(
-        "rounded-card border border-slate-200 bg-white shadow-card",
-        "dark:border-slate-700 dark:bg-slate-900",
-        compact ? "px-3.5 py-2.5" : "p-4",
+        "min-w-0 bg-white dark:bg-slate-900",
+        "px-5",
+        compact ? "py-3" : "py-4",
         className,
       )}
       {...rest}
     >
       <div className="text-xs text-slate-500 dark:text-slate-400">{label}</div>
-      <div className={cx(compact ? "mt-0.5 text-sm font-bold" : "mt-1 text-2xl font-black", VALUE_TONE_CLASSES[tone])}>
+      <div className={cx(compact ? "mt-1 text-sm font-semibold" : "mt-1.5 text-2xl font-semibold tracking-tight", VALUE_TONE_CLASSES[tone])}>
         {value}
       </div>
-      {note && <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{note}</div>}
+      {note && <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{note}</div>}
+    </div>
+  );
+}
+
+/** The surface a row of `StatTile`s sits on. The caller gives the columns; the one-pixel gaps show the
+ * group's own colour, so the hairlines stay right however the cells wrap. */
+export function StatGroup({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cx(
+        "grid gap-px overflow-hidden rounded-card border border-slate-200 bg-slate-200 shadow-card",
+        "dark:border-slate-800 dark:bg-slate-800",
+        className,
+      )}
+      {...rest}
+    >
+      {children}
     </div>
   );
 }

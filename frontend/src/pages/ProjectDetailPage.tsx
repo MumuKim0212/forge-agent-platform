@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { useParams } from "react-router-dom";
 
 import { deploymentsApi } from "../api/deployments";
@@ -13,23 +13,25 @@ import {
 } from "../api/requestLimits";
 import { canOperateDeployment, canReadBuildTrace } from "../auth/roles";
 import { deploymentFailureLine, deploymentFailureNextStepLine } from "../components/deploymentFailure";
+import { formatDateTime } from "../components/formatTime";
+import { PipelineProgress } from "../components/Pipeline";
 import { StatusBadge } from "../components/StatusBadge";
 import { Timeline } from "../components/Timeline";
 import {
   Alert,
   Button,
-  Card,
   EmptyState,
   Field,
+  Icon,
   Panel,
+  ShortId,
   Skeleton,
-  StatTile,
   TabPanel,
   Tabs,
   Textarea,
-  linkClassName,
   tabElementId,
 } from "../components/ui";
+import { buttonClassName } from "../components/ui/Button";
 import { visibleControls } from "../components/ui/visibleControls";
 import { usePageTitle } from "../components/pageTitle";
 import { useIdentity } from "../context/IdentityContext";
@@ -128,6 +130,16 @@ interface ProjectPageData {
   project: ProjectDetail;
   timeline: TimelineEntry[];
   deployments: Deployment[];
+}
+
+/** One fact of the page header: a small label over its value. */
+function Fact({ label, children, ...rest }: HTMLAttributes<HTMLDivElement> & { label: string }) {
+  return (
+    <div {...rest}>
+      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+      <dd className="mt-1 text-sm font-medium tabular-nums text-slate-900 dark:text-slate-100">{children}</dd>
+    </div>
+  );
 }
 
 async function loadProjectPage(id: string, signal: AbortSignal): Promise<ProjectPageData> {
@@ -373,35 +385,31 @@ export function ProjectDetailPage() {
           {page.error}
         </Alert>
       )}
-      <p className="text-sm text-slate-600 dark:text-slate-300">
-        소유자: {visibleControls(project.owner_name)} · 팀: {visibleControls(project.team_name)} · 템플릿:{" "}
-        {visibleControls(project.template_name)}
-        {serviceHref && (
-          <>
-            {" · "}
-            <a href={serviceHref} target="_blank" rel="noopener noreferrer" className={linkClassName()}>
-              {OPEN_SERVICE_LABEL}
-            </a>
-          </>
-        )}
-      </p>
-      {/* What the page loaded says these three things and nothing more: the status, and the deployment
+      {/* What the page loaded says these things and nothing more: the project's own fields, and the deployment
           records (the endpoint returns the whole history, so the count is the length of the list). */}
-      <div className="mt-3 flex flex-wrap gap-3">
-        {/* The status tile is the element that takes focus when the un-archive control is gone. */}
-        <StatTile
-          id={PROJECT_STATUS_ID}
-          tabIndex={-1}
-          size="compact"
-          label="상태"
-          value={<StatusBadge status={project.status} />}
-          className="min-w-32 outline-none"
-        />
-        <StatTile size="compact" label="마지막 배포" value={lastDeploymentLabel(deployments)} className="min-w-32" />
-        <StatTile size="compact" label="배포 횟수" value={deploymentCountLabel(deployments)} className="min-w-32" />
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <dl className="flex flex-wrap gap-x-8 gap-y-4">
+          {/* The status is the element that takes focus when the un-archive control is gone. */}
+          <Fact id={PROJECT_STATUS_ID} tabIndex={-1} label="상태" className="outline-none">
+            <StatusBadge status={project.status} />
+          </Fact>
+          <Fact label="마지막 배포">{lastDeploymentLabel(deployments)}</Fact>
+          <Fact label="배포 횟수">{deploymentCountLabel(deployments)}</Fact>
+          <Fact label="소유자">{visibleControls(project.owner_name)}</Fact>
+          <Fact label="팀">{visibleControls(project.team_name)}</Fact>
+          <Fact label="템플릿">{visibleControls(project.template_name)}</Fact>
+        </dl>
+        {serviceHref && (
+          <a href={serviceHref} target="_blank" rel="noopener noreferrer" className={buttonClassName("secondary")}>
+            {OPEN_SERVICE_LABEL}
+            <Icon name="external" />
+          </a>
+        )}
       </div>
 
-      <Tabs idBase={TAB_ID_BASE} tabs={PROJECT_TABS} activeId={tab} onChange={setTab} className="mt-5" />
+      <PipelineProgress entries={timeline} className="mt-8" />
+
+      <Tabs idBase={TAB_ID_BASE} tabs={PROJECT_TABS} activeId={tab} onChange={setTab} className="mt-8" />
 
       <TabPanel idBase={TAB_ID_BASE} tabId={tab} className="mt-5">
         {tab === "deploy" && (
@@ -438,49 +446,49 @@ export function ProjectDetailPage() {
                 </Button>
               </div>
               {showUnarchiveConfirmation && (
-                <Card className="mt-3 p-4">
-                  <div
-                    ref={unarchiveConfirmRef}
-                    tabIndex={-1}
-                    role="group"
-                    aria-labelledby={UNARCHIVE_CONFIRM_TITLE_ID}
-                    className="outline-none"
-                    onKeyDown={(e) => {
-                      if (shouldDismissConfirmation(e.key, unarchiving)) cancelUnarchive();
-                    }}
-                  >
-                    <p id={UNARCHIVE_CONFIRM_TITLE_ID} className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {UNARCHIVE_CONFIRMATION.title}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{UNARCHIVE_CONFIRMATION.does}</p>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{UNARCHIVE_CONFIRMATION.doesNot}</p>
-                    <Alert variant="warning" className="mt-3">
-                      {UNARCHIVE_CONFIRMATION.dataCondition}
-                    </Alert>
-                    <div className="mt-3 flex gap-2">
-                      <Button variant="primary" busy={unarchiving} onClick={handleUnarchive}>
-                        {unarchiving ? UNARCHIVE_CONFIRMATION.busy : UNARCHIVE_CONFIRMATION.confirm}
-                      </Button>
-                      <Button variant="secondary" disabled={unarchiving} onClick={cancelUnarchive}>
-                        {UNARCHIVE_CONFIRMATION.cancel}
-                      </Button>
-                    </div>
+                <div
+                  ref={unarchiveConfirmRef}
+                  tabIndex={-1}
+                  role="group"
+                  aria-labelledby={UNARCHIVE_CONFIRM_TITLE_ID}
+                  className="mt-4 border-t border-slate-200 pt-4 outline-none dark:border-slate-800"
+                  onKeyDown={(e) => {
+                    if (shouldDismissConfirmation(e.key, unarchiving)) cancelUnarchive();
+                  }}
+                >
+                  <p id={UNARCHIVE_CONFIRM_TITLE_ID} className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {UNARCHIVE_CONFIRMATION.title}
+                  </p>
+                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{UNARCHIVE_CONFIRMATION.does}</p>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{UNARCHIVE_CONFIRMATION.doesNot}</p>
+                  <Alert variant="warning" className="mt-3">
+                    {UNARCHIVE_CONFIRMATION.dataCondition}
+                  </Alert>
+                  <div className="mt-3 flex gap-2">
+                    <Button variant="primary" busy={unarchiving} onClick={handleUnarchive}>
+                      {unarchiving ? UNARCHIVE_CONFIRMATION.busy : UNARCHIVE_CONFIRMATION.confirm}
+                    </Button>
+                    <Button variant="secondary" disabled={unarchiving} onClick={cancelUnarchive}>
+                      {UNARCHIVE_CONFIRMATION.cancel}
+                    </Button>
                   </div>
-                </Card>
+                </div>
               )}
               {confirmTargetId !== null && (
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">확정 대상 빌드 ID: {confirmTargetId}</p>
+                <p className="mt-3 text-[13px] text-slate-500 dark:text-slate-400">
+                  확정할 빌드 <ShortId>{confirmTargetId}</ShortId>
+                </p>
               )}
               {offersAnyDeployControl(controls) && !canOperateDeploy && (
                 <Alert variant="warning" className="mt-3">
-                  배포 확정 / 롤백 / 중지는 프로젝트 소유자 또는 admin 역할만 실행할 수 있습니다.
+                  배포 확정 / 롤백 / 중지는 프로젝트 소유자 또는 관리자 역할만 실행할 수 있습니다.
                 </Alert>
               )}
               {canOperateDeploy && confirmBlocked !== null && (
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{confirmBlocked}</p>
+                <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{confirmBlocked}</p>
               )}
               {polling && (
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-3 text-[13px] text-slate-500 dark:text-slate-400">
                   진행 중인 빌드 또는 배포가 있어 {PROJECT_POLL_INTERVAL_MS / 1000}초마다 새로 읽습니다.
                 </p>
               )}
@@ -507,27 +515,25 @@ export function ProjectDetailPage() {
               ) : (
                 <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
                   {deployments.map((d) => (
-                    <li key={d.id} className="py-2 text-sm">
-                      <StatusBadge status={d.status} />{" "}
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {new Date(d.created_at).toLocaleString()}
-                      </span>
-                      {d.rollback_of && (
-                        <span className="ml-2 text-slate-500 dark:text-slate-400">(롤백)</span>
-                      )}
+                    <li key={d.id} className="py-3 text-sm last:pb-0">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <StatusBadge status={d.status} />
+                        {d.rollback_of && <span className="text-slate-600 dark:text-slate-300">롤백</span>}
+                        <time dateTime={d.created_at} className="ml-auto tabular-nums text-slate-500 dark:text-slate-400">
+                          {formatDateTime(d.created_at)}
+                        </time>
+                      </div>
                       {d.failure_reason && (
-                        // A recorded fact about a past deployment, not a
-                        // fresh result of anything the user just did — no `live`,
-                        // so it does not re-announce itself as if it just happened.
-                        <Alert variant="error" className="mt-1">
-                          {deploymentFailureLine(d.failure_reason)}
-                        </Alert>
-                      )}
-                      {d.failure_reason && (
-                        // What the requester can do next, beside the label.
-                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                          {deploymentFailureNextStepLine(d.failure_reason)}
-                        </p>
+                        // A recorded fact about a past deployment, not a fresh result of anything the
+                        // user just did: plain text, no alert. What the requester can do next follows it.
+                        <>
+                          <p className="mt-1.5 text-danger-strong dark:text-rose-300">
+                            {deploymentFailureLine(d.failure_reason)}
+                          </p>
+                          <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
+                            {deploymentFailureNextStepLine(d.failure_reason)}
+                          </p>
+                        </>
                       )}
                     </li>
                   ))}
@@ -546,21 +552,20 @@ export function ProjectDetailPage() {
                 {changeRequestBlocked}
               </Alert>
             )}
-            <form onSubmit={handleSubmitChangeRequest} className="mt-2 flex items-end gap-2">
+            <form onSubmit={handleSubmitChangeRequest} className="mt-4">
               <Field
                 label="변경 요청"
                 htmlFor="detail-nl-request"
                 hint={lengthHint(nlRequest, NL_REQUEST_MAX_CHARS)}
                 error={lengthError(nlRequest, NL_REQUEST_MAX_CHARS)}
                 errorNotice={lengthNotice("변경 요청")}
-                className="mb-0 min-w-0 flex-1"
               >
                 <Textarea
                   id="detail-nl-request"
                   value={nlRequest}
                   onChange={(e) => setNlRequest(e.target.value)}
                   invalid={lengthError(nlRequest, NL_REQUEST_MAX_CHARS) !== undefined}
-                  rows={3}
+                  rows={5}
                   placeholder="예: 목록에 검색창 추가해줘"
                   disabled={changeRequestBlocked !== null}
                   required

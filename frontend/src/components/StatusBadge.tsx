@@ -1,4 +1,7 @@
-import { Badge, type BadgeTone } from "./ui/Badge";
+import { cx } from "./ui/cx";
+
+/** What a status asks of the reader. `live` is the ember tone: the step the platform or the owner is on. */
+type StatusTone = "neutral" | "success" | "danger" | "warning" | "live";
 
 const STATUS_LABELS: Record<string, string> = {
   SUBMITTED: "제출됨",
@@ -18,33 +21,54 @@ const STATUS_LABELS: Record<string, string> = {
   STOPPED: "중지됨",
 };
 
+/** A status in the words the screens use. A value this build does not know is shown as it came. */
+export function statusLabel(status: string): string {
+  return STATUS_LABELS[status] ?? status;
+}
+
 /**
- * which `Badge` tone each status reads as. Kept in this file, not in
- * the `Badge` primitive (c4 — primitives carry no status knowledge), because
- * this is exactly where the status→label knowledge already lived; adding a
- * status→tone map beside it keeps both facts about a status in one place.
- * Every key/label above is unchanged — only the shape wrapping them moved.
+ * Which tone each status reads as. Kept in this file beside the labels (c4 — the primitives carry no
+ * status knowledge), so both facts about a status are in one place.
  */
-const STATUS_TONES: Record<string, BadgeTone> = {
+const STATUS_TONES: Record<string, StatusTone> = {
   SUBMITTED: "neutral",
   DRAFT: "neutral",
   BUILD_PENDING: "neutral",
-  PREVIEW_READY: "accent",
+  PREVIEW_READY: "live",
   AWAITING_APPROVAL: "warning",
   ACTIVE: "success",
   ARCHIVED: "neutral",
   NOT_IMPLEMENTED: "warning",
   QUEUED: "neutral",
-  RUNNING: "accent",
+  RUNNING: "live",
   FAILED: "danger",
   SUCCEEDED: "success",
-  DEPLOYING: "accent",
+  DEPLOYING: "live",
   SUPERSEDED: "neutral",
   STOPPED: "neutral",
 };
 
+const DOT_CLASSES: Record<StatusTone, string> = {
+  neutral: "bg-slate-400",
+  success: "bg-success",
+  danger: "bg-danger",
+  warning: "bg-caution",
+  live: "bg-ember",
+};
+
+/** The statuses under which work is running this minute; their dot pulses. */
+const RUNNING_STATUSES = new Set(["RUNNING", "DEPLOYING"]);
+
+/** A status as a dot and its word. The word carries the meaning; the dot is there to be found by eye. */
 export function StatusBadge({ status }: { status: string }) {
-  const label = STATUS_LABELS[status] ?? status;
   const tone = STATUS_TONES[status] ?? "neutral";
-  return <Badge tone={tone}>{label}</Badge>;
+  return (
+    <span className="-my-px inline-flex items-center gap-1.5 align-top whitespace-nowrap rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+      <span
+        aria-hidden="true"
+        className={cx("h-1.5 w-1.5 rounded-full", DOT_CLASSES[tone], RUNNING_STATUSES.has(status) && "animate-pulse")}
+      />
+      {statusLabel(status)}
+    </span>
+  );
 }

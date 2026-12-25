@@ -28,7 +28,7 @@ export function panelErrorMessage(err: unknown, fallback: string): string {
     // copy depend on the backend's wording forever. The 403/other split
     // stays; only the server text is gone.
     if (err.status === 403) {
-      return "이 정보는 admin 역할만 조회할 수 있습니다. 방금 역할이 바뀌었다면 새로 고침 후 다시 확인하세요.";
+      return "이 정보는 관리자 역할만 조회할 수 있습니다. 방금 역할이 바뀌었다면 새로 고침 후 다시 확인하세요.";
     }
     return fallback;
   }

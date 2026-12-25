@@ -99,7 +99,7 @@ export function signupActionFailureMessage(err: unknown, fallback: string): stri
       case 400:
         return `이 상태에서는 수행할 수 없는 작업입니다. 목록이 오래되었을 수 있으니 새로 고침 후 다시 시도하세요.${suffix}`;
       case 403:
-        return `이 작업은 admin만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.${suffix}`;
+        return `이 작업은 관리자만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.${suffix}`;
       case 404:
         return `대상 사용자를 찾을 수 없습니다. 목록이 오래되었을 수 있으니 새로 고침 후 다시 시도하세요.${suffix}`;
       default:

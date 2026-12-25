@@ -40,7 +40,7 @@ export async function refreshIdentityAfterRoleChange(
  * `null` (not loaded, not readable, or a viewer who may not read it) drops the sentence rather
  * than substituting a recount from the directory, which carries neither status nor credential. */
 export function adminCountSentence(count: number | null): string {
-  return count === null ? "" : `현재 활성 admin: ${count}명.`;
+  return count === null ? "" : `현재 활성 관리자: ${count}명.`;
 }
 
 /** The visible text of a row's apply button, and its accessible name: every row's button
@@ -58,20 +58,19 @@ export function roleApplyLabel(userName: string, saving: boolean): string {
  * Exactly the three ladder values and nothing else (no free-form
  * entry). The values come from `auth/roles.Role` so the
  * console cannot drift from the one place role strings are spelled; the labels
- * name what the rung buys, since `requester`/`approver`/`admin` are the wire
- * values and are shown as-is elsewhere in the UI.
+ * are the word the UI uses for the role (`roleLabel`) plus what the rung buys.
  */
 export const ROLE_OPTIONS: ReadonlyArray<{ value: RoleName; label: string }> = [
-  { value: Role.REQUESTER, label: "requester — 요청 제출, 본인 프로젝트 소유" },
-  { value: Role.APPROVER, label: "approver — 위 권한 + 승인/반려 결정" },
-  { value: Role.ADMIN, label: "admin — 위 권한 + 역할·쿼터·플랫폼 설정 조회" },
+  { value: Role.REQUESTER, label: "요청자 — 요청 제출, 본인 프로젝트 소유" },
+  { value: Role.APPROVER, label: "승인자 — 위 권한 + 승인/반려 결정" },
+  { value: Role.ADMIN, label: "관리자 — 위 권한 + 역할·쿼터·플랫폼 설정 조회" },
 ];
 
 export const LAST_ADMIN_EXPLANATION =
-  "마지막 남은 admin은 강등할 수 없습니다. admin이 0명이 되면 역할을 되돌릴 수 있는 사람이 없어 플랫폼이 역할 관리에서 영구적으로 잠깁니다. 먼저 다른 사용자에게 admin을 부여한 뒤 다시 시도하세요.";
+  "마지막 남은 관리자는 강등할 수 없습니다. 관리자가 0명이 되면 역할을 되돌릴 수 있는 사람이 없어 플랫폼이 역할 관리에서 영구적으로 잠깁니다. 먼저 다른 사용자에게 관리자 역할을 부여한 뒤 다시 시도하세요.";
 
 export const SELF_CHANGE_NOTICE =
-  "본인 역할입니다. 다른 admin이 남아 있으면 스스로 강등할 수 있고, 변경은 다음 요청부터 즉시 적용됩니다.";
+  "본인 역할입니다. 다른 관리자가 남아 있으면 스스로 강등할 수 있고, 변경은 다음 요청부터 즉시 적용됩니다.";
 
 /**
  * The message shown when a role change is rejected. Status codes are the
@@ -100,9 +99,9 @@ export function roleChangeFailureMessage(status: number, _detail: string): strin
     case 409:
       return LAST_ADMIN_EXPLANATION;
     case 400:
-      return "역할 값이 올바르지 않습니다. requester / approver / admin 중 하나여야 합니다.";
+      return "역할 값이 올바르지 않습니다. 요청자 / 승인자 / 관리자 중 하나여야 합니다.";
     case 403:
-      return "역할 변경은 admin만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.";
+      return "역할 변경은 관리자만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.";
     case 404:
       return "대상 사용자를 찾을 수 없습니다. 목록이 오래되었을 수 있으니 새로 고침 후 다시 시도하세요.";
     default:

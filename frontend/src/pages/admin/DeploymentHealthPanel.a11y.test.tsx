@@ -142,7 +142,8 @@ describe("DeploymentHealthPanel — the metric tiles are derived from the one re
   beforeEach(() => healthMock.mockReset());
 
   function tileValue(label: string): string | null {
-    const labelEl = screen.getByText(label);
+    // "최근 배포 실패" is also the heading of the list below the tiles.
+    const labelEl = screen.getByText(label, { ignore: "h3" });
     return labelEl.nextElementSibling?.textContent ?? null;
   }
 

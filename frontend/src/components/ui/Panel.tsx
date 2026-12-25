@@ -29,38 +29,40 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"
   headingLevel?: PanelHeadingLevel;
   /** A muted run after the title in the same heading (e.g. the month window the box shows); not a second heading. */
   titleNote?: string;
-  /** A tighter box for a section inside a narrow pane: less padding and a `text-sm` heading. The accent
-   * bar, the border and the heading element are the same, so it is still the one Panel shape. */
+  /** A section of a pane that is a card already: the same heading element in `text-sm`, and no box of
+   * its own. The pane divides its sections with a line. */
   compact?: boolean;
   children: ReactNode;
 }
 
 /**
  * A `Card` that names itself: the surface plus a heading that is visibly heavier than the body
- * text, marked by a short accent bar. The bar is decoration (`aria-hidden`); the heading is the
- * title text (plus the optional note) alone. No variant prop and no role/status/ownership logic: what goes inside is the
- * caller's, as with `Card`.
+ * text. The heading is the title text (plus the optional note) alone. No variant prop and no role/status/ownership
+ * logic: what goes inside is the caller's, as with `Card`.
+ *
+ * `--inset` is the box's side padding. A `Table` inside reads it to run edge to edge, with its first
+ * column under the heading.
  */
 export function Panel({ title, headingLevel = 2, titleNote, compact = false, className, children, ...rest }: PanelProps) {
   const Heading = HEADING_TAG[headingLevel];
+  const Box = compact ? "div" : Card;
   return (
-    <Card className={cx(compact ? "p-3" : "p-4 md:px-5", className)} {...rest}>
+    <Box className={cx(compact ? "px-5 py-4" : "p-5", "[--inset:1.25rem]", className)} {...rest}>
       <Heading
         className={cx(
-          "flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100",
-          compact ? "text-sm" : "text-base",
+          "font-semibold text-slate-900 dark:text-slate-100",
+          compact ? "text-sm" : "text-[15px]",
         )}
       >
-        <span aria-hidden="true" className="h-4 w-1 shrink-0 rounded-sm bg-accent dark:bg-indigo-400" />
         {title}
         {titleNote && (
           <>
             {" "}
-            <span className="text-sm font-normal text-slate-600 dark:text-slate-400">{titleNote}</span>
+            <span className="text-sm font-normal text-slate-500 dark:text-slate-400">{titleNote}</span>
           </>
         )}
       </Heading>
       {children}
-    </Card>
+    </Box>
   );
 }

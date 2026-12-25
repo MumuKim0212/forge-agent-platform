@@ -107,7 +107,7 @@ describe("unarchiveFailureMessage: one sentence per status, never the server's E
     expect(new Set(sentences).size).toBe(4);
     expect(sentences[0]).toContain("이미 보관이 해제");
     expect(sentences[1]).toContain("로그인");
-    expect(sentences[2]).toContain("소유자 또는 admin");
+    expect(sentences[2]).toContain("소유자 또는 관리자");
     expect(sentences[3]).toContain("찾을 수 없");
   });
 

@@ -2,6 +2,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import { shouldActivateRow } from "../../a11y/activation";
 import { cx } from "./cx";
+import { FOCUS_RING } from "./focusRing";
 
 export type ListRowElement = "li" | "tr";
 
@@ -18,7 +19,8 @@ export interface ListRowProps {
   className?: string;
 }
 
-const SELECTED_CLASSES = "bg-accent-subtle dark:bg-accent-subtle-dark";
+const SELECTED_CLASSES = "bg-accent-subtle";
+const IDLE_CLASSES = "hover:bg-slate-50 dark:hover:bg-slate-800/50";
 
 /**
  * The `tabIndex`/`aria-current`/`aria-label`/`shouldActivateRow`/selected-
@@ -48,7 +50,12 @@ export function ListRow({
   children,
   className,
 }: ListRowProps) {
-  const rowClassName = cx("cursor-pointer", selected && SELECTED_CLASSES, className);
+  const rowClassName = cx(
+    "cursor-pointer transition-colors focus-visible:ring-inset",
+    FOCUS_RING,
+    selected ? SELECTED_CLASSES : IDLE_CLASSES,
+    className,
+  );
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     // Target-guarded (the nested-interactive-content hazard):

@@ -25,6 +25,7 @@ import {
   canSelectAgentEngine,
   holdsAtLeast,
   isSelfRoleChange,
+  roleLabel,
 } from "./roles";
 import type { User } from "../types/api";
 
@@ -69,6 +70,17 @@ describe("the Role values are a cross-service contract", () => {
       APPROVER: "approver",
       ADMIN: "admin",
     });
+  });
+});
+
+describe("roleLabel", () => {
+  it("says each rung in words and shows an unknown role as it came", () => {
+    expect(["requester", "approver", "admin", "superuser"].map(roleLabel)).toEqual([
+      "요청자",
+      "승인자",
+      "관리자",
+      "superuser",
+    ]);
   });
 });
 

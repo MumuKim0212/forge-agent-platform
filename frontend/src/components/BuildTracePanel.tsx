@@ -14,7 +14,7 @@ import {
   type TraceBlockView,
   type TraceLoadFailure,
 } from "./buildTraceView";
-import { Alert, Badge, Button, Card, Code, Table } from "./ui";
+import { Alert, Badge, Button, Code, Table } from "./ui";
 
 // one build's trace, opened on
 // demand from its timeline entry. Measured facts lead; everything the agent or the sandbox
@@ -213,9 +213,10 @@ export function BuildTraceEntry({
   if (view.kind === "none") return <p className={`mt-1 ${MUTED}`}>{view.text}</p>;
   const panelId = `build-trace-${buildId}`;
   return (
-    <div className="mt-1">
+    <div className="mt-2">
       <Button
         variant="secondary"
+        size="sm"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
@@ -223,9 +224,9 @@ export function BuildTraceEntry({
         {open ? TRACE_CLOSE_LABEL : view.label}
       </Button>
       {open && (
-        <Card id={panelId} className="mt-2 p-3">
+        <div id={panelId} className="mt-3 border-t border-slate-200 pt-1 [--inset:0px] dark:border-slate-800">
           <BuildTraceLoader buildId={buildId} />
-        </Card>
+        </div>
       )}
     </div>
   );

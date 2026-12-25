@@ -15,6 +15,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { approvalsApi } from "../api/approvals";
+import { roleLabel } from "../auth/roles";
 import type { ApprovalRequest, ApprovalRequestSummary, SmokeChecks } from "../types/api";
 import { ApprovalConsolePage } from "./ApprovalConsolePage";
 
@@ -254,8 +255,8 @@ describe("the repair note inside the approval console's detail", () => {
     const repair = screen.getByRole("heading", { name: "수리 시도" });
     const smoke = screen.getByRole("heading", { name: "프리뷰 응답 점검" });
     expect(isBefore(repair, smoke)).toBe(true);
-    // Directly above: the note's paragraph follows the repair heading inside its card, and the smoke
-    // check's card is the very next card after the repair note's.
+    // Directly above: the note's paragraph follows the repair heading inside its section, and the smoke
+    // check's section is the very next one after the repair note's.
     const note = repair.nextElementSibling;
     expect(note?.textContent).toContain("2회");
     expect(repair.parentElement?.nextElementSibling).toBe(smoke.parentElement);
@@ -329,7 +330,7 @@ describe("the refusal for a user who may not open the console (ADR 0048)", () =>
     render(<ApprovalConsolePage />);
 
     expect(screen.getByText("승인 콘솔은 승인자와 관리자만 사용할 수 있습니다")).toBeTruthy();
-    expect(screen.getByText(/현재 역할/).textContent).toContain(role);
+    expect(screen.getByText(/현재 역할/).textContent).toContain(roleLabel(role));
     // The console never mounted: nothing asked the API for a list, and no row or detail exists.
     // Flush a few ticks first, so a load started on mount would have been seen.
     await Promise.resolve();

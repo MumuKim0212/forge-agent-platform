@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { canAdministerPlatform, canRunEvals } from "../auth/roles";
+import { canAdministerPlatform, canRunEvals, roleLabel } from "../auth/roles";
 import { useIdentity, type AuthMode } from "../context/IdentityContext";
 import type { User } from "../types/api";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -98,10 +98,10 @@ export function AdminConsolePage() {
     return (
       <EmptyState
         tone="refused"
-        title="관리자 콘솔은 admin 역할만 사용할 수 있습니다"
+        title="관리자 콘솔은 관리자 역할만 사용할 수 있습니다"
         description={
           <>
-            현재 역할: {currentUser?.role ?? "없음"}. 권한이 필요하면 플랫폼 운영자에게 admin 부여를
+            현재 역할: {currentUser ? roleLabel(currentUser.role) : "없음"}. 권한이 필요하면 플랫폼 운영자에게 관리자 역할 부여를
             요청하세요.
           </>
         }

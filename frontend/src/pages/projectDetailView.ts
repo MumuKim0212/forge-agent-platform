@@ -9,6 +9,8 @@
  * `changeRequest.ts`).
  */
 
+import { formatDateTime } from "../components/formatTime";
+
 /** The tab ids are also the suffix of the generated element ids that link a tab to its panel. */
 export const PROJECT_TABS = [
   { id: "deploy", label: "배포" },
@@ -54,7 +56,7 @@ export function lastDeploymentLabel(deployments: ReadonlyArray<DeploymentStamp>)
     if (Number.isNaN(at.getTime())) continue;
     if (newest === null || at.getTime() > newest.getTime()) newest = at;
   }
-  return newest === null ? NO_DEPLOYMENT_TEXT : newest.toLocaleString();
+  return newest === null ? NO_DEPLOYMENT_TEXT : formatDateTime(newest.toISOString());
 }
 
 /** The number of deployment records the page loaded. The list is the whole history (the endpoint

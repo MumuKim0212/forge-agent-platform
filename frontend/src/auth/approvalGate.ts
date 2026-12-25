@@ -94,7 +94,7 @@ export function canRejectRequest(user: User | null, request: DecidableRequest | 
 }
 
 const BLOCK_MESSAGES: Record<Exclude<DecisionBlock, "not_pending">, string> = {
-  role: "승인/반려는 approver 또는 admin 역할만 가능합니다.",
+  role: "승인/반려는 승인자 또는 관리자 역할만 가능합니다.",
   unknown_owner: "프로젝트 정보를 확인할 수 없어 결정할 수 없습니다.",
   own_request: "본인이 요청했거나 본인이 소유한 프로젝트의 요청은 직접 승인하거나 반려할 수 없습니다. 다른 승인자가 결정해야 합니다.",
   already_approved: "이미 이 요청을 승인했습니다. 필요한 승인 수가 모이면 자동으로 승인 처리됩니다.",

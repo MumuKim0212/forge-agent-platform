@@ -150,3 +150,27 @@ describe("Timeline — the repair line under a build", () => {
     expect(screen.queryByText(/수리 시도/)).not.toBeInTheDocument();
   });
 });
+
+describe("Timeline — entries are grouped by day", () => {
+  // Local times, so the days hold in any time zone the suite runs in.
+  const audit = (ts: Date, action: string): TimelineEntry => ({ kind: "audit_log", ts: ts.toISOString(), data: { action } });
+
+  it("prints a date once, over the entries of that day, in the order they came", () => {
+    render(
+      <Timeline
+        entries={[
+          audit(new Date(2026, 8, 1, 9, 0), "project.created"),
+          audit(new Date(2026, 8, 1, 23, 59), "deployment.confirmed"),
+          audit(new Date(2026, 8, 2, 0, 0), "deployment.activated"),
+        ]}
+      />,
+    );
+
+    const days = screen.getAllByRole("heading", { level: 3 });
+    expect(days.map((h) => h.textContent)).toEqual(["2026. 9. 1.", "2026. 9. 2."]);
+    expect(days.map((h) => Array.from(h.parentElement?.querySelectorAll("li > div") ?? []).map((e) => e.textContent))).toEqual([
+      ["프로젝트 생성", "배포 확정"],
+      ["서비스 활성화"],
+    ]);
+  });
+});

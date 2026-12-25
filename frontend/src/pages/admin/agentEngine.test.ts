@@ -188,7 +188,7 @@ describe("engineChangeFailureMessage", () => {
     const m403 = engineChangeFailureMessage(403);
 
     expect(m422).toContain("선택할 수 없습니다");
-    expect(m403).toContain("admin만");
+    expect(m403).toContain("관리자만");
     expect(m422).not.toBe(m403);
   });
 

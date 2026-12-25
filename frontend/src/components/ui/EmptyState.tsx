@@ -24,10 +24,10 @@ export interface EmptyStateProps {
 }
 
 const TONE_CLASSES: Record<EmptyStateTone, string> = {
-  neutral:
-    "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300",
+  // No box: it often sits in a panel, and a box in a box says nothing more.
+  neutral: "text-slate-600 dark:text-slate-300",
   refused:
-    "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200",
+    "border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200",
 };
 
 /**
@@ -48,14 +48,14 @@ export function EmptyState({
   return (
     <div
       role={live ? "alert" : undefined}
-      className={cx("rounded-card border px-6 py-8 text-center", TONE_CLASSES[tone], className)}
+      className={cx("rounded-card px-6 py-8 text-center", TONE_CLASSES[tone], className)}
     >
       {icon && (
         <div aria-hidden="true" className="mb-2 flex justify-center text-2xl">
           {icon}
         </div>
       )}
-      <p className="text-sm font-semibold">{title}</p>
+      <p className="text-sm font-medium">{title}</p>
       {description && <p className="mt-1 text-sm">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>

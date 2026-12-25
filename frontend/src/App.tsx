@@ -27,7 +27,7 @@ function RequireIdentity({ children }: { children: React.ReactNode }) {
   const { currentUser, loading } = useIdentity();
   const location = useLocation();
 
-  if (loading) return <p>불러오는 중...</p>;
+  if (loading) return <p className="p-6 text-sm text-slate-500 dark:text-slate-400">불러오는 중...</p>;
   if (!currentUser) {
     // Preserve where the user was headed. This covers both the initial visit
     // and a session that expired mid-use: a 401 on any call clears

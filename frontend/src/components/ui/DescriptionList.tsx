@@ -27,9 +27,9 @@ export function DescriptionList({ items, className }: DescriptionListProps) {
   return (
     <dl className={cx("divide-y divide-slate-100 dark:divide-slate-800", className)}>
       {items.map((item, index) => (
-        <div key={index} className="flex items-baseline justify-between gap-4 py-2 text-sm">
+        <div key={index} className="grid gap-x-6 gap-y-0.5 py-2.5 text-sm sm:grid-cols-[min(15rem,40%)_minmax(0,1fr)]">
           <dt className="text-slate-500 dark:text-slate-400">{item.term}</dt>
-          <dd className="text-right font-medium text-slate-900 dark:text-slate-100">{item.detail}</dd>
+          <dd className="font-medium tabular-nums text-slate-900 dark:text-slate-100">{item.detail}</dd>
         </div>
       ))}
     </dl>

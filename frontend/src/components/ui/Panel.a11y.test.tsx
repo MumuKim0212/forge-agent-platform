@@ -59,7 +59,7 @@ describe("Panel heading level", () => {
 });
 
 describe("Panel compact", () => {
-  it("keeps the heading element, its level and its name, and the accent bar stays decoration", () => {
+  it("keeps the heading element, its level and its name without a box of its own", () => {
     const { container } = render(
       <Panel title="요청 내용" headingLevel={3} compact>
         본문
@@ -67,8 +67,6 @@ describe("Panel compact", () => {
     );
 
     expect(screen.getByRole("heading", { level: 3, name: "요청 내용" })).toBeInTheDocument();
-    expect(container.querySelector("[aria-hidden=true]")).not.toBeNull();
-    expect(container.firstElementChild?.className).toContain("p-3");
-    expect(container.firstElementChild?.className).not.toContain("p-4");
+    expect(container.firstElementChild?.className).not.toContain("rounded-card");
   });
 });

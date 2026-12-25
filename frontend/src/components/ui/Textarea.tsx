@@ -9,8 +9,8 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 
 const BASE =
   "block w-full rounded-control border px-3 py-2 text-sm shadow-control transition-colors " +
-  "bg-white text-slate-900 placeholder:text-slate-400 " +
-  "dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 " +
+  "bg-white text-slate-900 placeholder:text-slate-500 " +
+  "dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400 " +
   "disabled:cursor-not-allowed disabled:opacity-60";
 
 const VALID = `border-slate-300 ${FOCUS_RING_FIELD} dark:border-slate-600`;

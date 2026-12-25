@@ -46,7 +46,7 @@ describe("the contract strings (pinned as literals)", () => {
 
   it("the other reason says who may send one and what everyone else can do", () => {
     expect(NOT_ALLOWED_MESSAGE).toBe(
-      "변경 요청은 프로젝트 소유자 또는 admin 역할만 보낼 수 있습니다. 필요한 변경은 소유자에게 부탁하세요.",
+      "변경 요청은 프로젝트 소유자 또는 관리자 역할만 보낼 수 있습니다. 필요한 변경은 소유자에게 부탁하세요.",
     );
   });
 });

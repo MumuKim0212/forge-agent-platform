@@ -13,6 +13,7 @@ import {
   tooLongMessage,
 } from "../api/requestLimits";
 import { teamsApi, templatesApi } from "../api/templates";
+import { PipelineSteps } from "../components/Pipeline";
 import { Alert, Button, EmptyState, Field, Input, Select, Skeleton, Textarea } from "../components/ui";
 import { useLoaderOnChange } from "../loading/useLoader";
 import type { Team, Template } from "../types/api";
@@ -139,73 +140,85 @@ export function RequestIntakePage() {
         />
       )}
       {view === "form" && (
-        <form onSubmit={handleSubmit} className="max-w-lg">
-          <Field
-            label="프로젝트 이름"
-            htmlFor="intake-name"
-            hint={lengthHint(name, PROJECT_NAME_MAX_CHARS)}
-            error={lengthError(name, PROJECT_NAME_MAX_CHARS)}
-            errorNotice={lengthNotice("프로젝트 이름")}
-            required
-          >
-            <Input
-              id="intake-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              invalid={lengthError(name, PROJECT_NAME_MAX_CHARS) !== undefined}
+        <div className="grid items-start gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <form onSubmit={handleSubmit}>
+            <Field
+              label="요청 내용"
+              htmlFor="intake-nl-request"
+              hint={lengthHint(nlRequest, NL_REQUEST_MAX_CHARS)}
+              error={lengthError(nlRequest, NL_REQUEST_MAX_CHARS)}
+              errorNotice={lengthNotice("요청 내용")}
               required
-            />
-          </Field>
-          <Field label="템플릿" htmlFor="intake-template" required>
-            <Select id="intake-template" value={chosenTemplateId} onChange={(e) => setTemplateId(e.target.value)} required>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="팀" htmlFor="intake-team" required>
-            <Select id="intake-team" value={chosenTeamId} onChange={(e) => setTeamId(e.target.value)} required>
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label="요청 내용 (자연어)"
-            htmlFor="intake-nl-request"
-            hint={lengthHint(nlRequest, NL_REQUEST_MAX_CHARS)}
-            error={lengthError(nlRequest, NL_REQUEST_MAX_CHARS)}
-            errorNotice={lengthNotice("요청 내용")}
-            required
-          >
-            <Textarea
-              id="intake-nl-request"
-              value={nlRequest}
-              onChange={(e) => setNlRequest(e.target.value)}
-              invalid={lengthError(nlRequest, NL_REQUEST_MAX_CHARS) !== undefined}
+              className="mb-6"
+            >
+              <Textarea
+                id="intake-nl-request"
+                value={nlRequest}
+                onChange={(e) => setNlRequest(e.target.value)}
+                invalid={lengthError(nlRequest, NL_REQUEST_MAX_CHARS) !== undefined}
+                required
+                rows={8}
+                placeholder="예: 팀원들이 휴가를 신청하고 승인 현황을 볼 수 있는 도구를 만들어줘"
+              />
+            </Field>
+            <Field
+              label="프로젝트 이름"
+              htmlFor="intake-name"
+              hint={lengthHint(name, PROJECT_NAME_MAX_CHARS)}
+              error={lengthError(name, PROJECT_NAME_MAX_CHARS)}
+              errorNotice={lengthNotice("프로젝트 이름")}
               required
-              rows={5}
-              placeholder="예: 팀원들이 휴가를 신청하고 승인 현황을 볼 수 있는 도구를 만들어줘"
-            />
-          </Field>
-          {error && (
-            <Alert variant="error" live>
-              {error}
-            </Alert>
-          )}
-          <Button
-            type="submit"
-            busy={submitting}
-            disabled={isIntakeSubmitBlocked(name, nlRequest)}
-            className="mt-2"
-          >
-            {submitting ? "제출 중..." : "요청 제출"}
-          </Button>
-        </form>
+              className="mb-6"
+            >
+              <Input
+                id="intake-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                invalid={lengthError(name, PROJECT_NAME_MAX_CHARS) !== undefined}
+                required
+              />
+            </Field>
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              <Field label="템플릿" htmlFor="intake-template" required>
+                <Select id="intake-template" value={chosenTemplateId} onChange={(e) => setTemplateId(e.target.value)} required>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="팀" htmlFor="intake-team" required>
+                <Select id="intake-team" value={chosenTeamId} onChange={(e) => setTeamId(e.target.value)} required>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            {error && (
+              <Alert variant="error" live>
+                {error}
+              </Alert>
+            )}
+            <Button
+              type="submit"
+              busy={submitting}
+              disabled={isIntakeSubmitBlocked(name, nlRequest)}
+              className="mt-2"
+            >
+              {submitting ? "제출 중..." : "요청 제출"}
+            </Button>
+          </form>
+          <section aria-labelledby="intake-steps">
+            <h2 id="intake-steps" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              제출하면 이렇게 진행됩니다
+            </h2>
+            <PipelineSteps className="mt-5" />
+          </section>
+        </div>
       )}
     </div>
   );

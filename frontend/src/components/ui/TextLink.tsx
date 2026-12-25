@@ -5,18 +5,15 @@ import { cx } from "./cx";
 import { FOCUS_RING } from "./focusRing";
 
 /**
- * The look of a link that sits in running content: the accent
- * colour in light, a lighter indigo in dark (the accent alone is about 3:1 on the dark surfaces),
- * and the same indigo focus ring the navigation, the buttons and the top bar use. Before this each
- * call site spelled the colour itself, none had a dark variant, and the browser's thin default
- * focus mark showed through.
+ * The look of a link: the ink of the text around it, told apart by a thin underline that darkens on
+ * hover, and the same focus ring the navigation and the buttons use.
  *
  * Exported as a function as well as a component so an external `<a href>` (it cannot be a router
  * `Link`) draws from the same string.
  */
 export function linkClassName(className?: string): string {
   return cx(
-    "rounded-sm font-medium text-accent hover:text-accent-hover dark:text-indigo-400 dark:hover:text-indigo-300",
+    "rounded-sm font-medium text-accent underline decoration-slate-300 decoration-1 underline-offset-4 hover:decoration-current dark:decoration-slate-600",
     FOCUS_RING,
     className,
   );

@@ -61,8 +61,8 @@ export function LocalLoginForm({ next }: { next: string }) {
 
   return (
     <div>
-      <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">로그인</h2>
-      <form onSubmit={handleSubmit} className="mt-4">
+      <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">로그인</h2>
+      <form onSubmit={handleSubmit} className="mt-6">
         <Field label="이메일" htmlFor="local-login-email">
           <Input
             id="local-login-email"
@@ -121,7 +121,7 @@ export function LocalLoginForm({ next }: { next: string }) {
         </Alert>
       )}
 
-      <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+      <p className="mt-5 text-sm text-slate-500 dark:text-slate-400">
         계정이 없으신가요?{" "}
         <TextLink to="/signup">가입 요청</TextLink>
       </p>

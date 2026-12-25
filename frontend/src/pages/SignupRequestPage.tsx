@@ -93,8 +93,8 @@ export function SignupRequestPage() {
   if (submitted) {
     return (
       <AuthPageShell>
-        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">가입 요청 접수</h2>
-        <p className="mt-2 text-sm font-medium text-success">
+        <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">가입 요청 접수</h2>
+        <p className="mt-3 text-sm font-medium text-success-strong dark:text-emerald-300">
           가입 요청이 접수되었습니다. 관리자가 확인 후 승인 여부를 결정합니다.
         </p>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
@@ -110,8 +110,8 @@ export function SignupRequestPage() {
 
   return (
     <AuthPageShell>
-      <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">가입 요청</h2>
-      <form onSubmit={handleSubmit} className="mt-4">
+      <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">가입 요청</h2>
+      <form onSubmit={handleSubmit} className="mt-6">
         {/* these errors are validateSignup's answer to the submit the user just made, so
             each is announced (errorLive). A field error caused by typing would not be. */}
         <Field label="이메일" htmlFor="signup-email" error={fieldErrors.email} errorLive>
@@ -176,7 +176,7 @@ export function SignupRequestPage() {
         </Button>
       </form>
 
-      <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+      <p className="mt-5 text-sm text-slate-500 dark:text-slate-400">
         이미 계정이 있으신가요?{" "}
         <TextLink to="/login">로그인</TextLink>
       </p>

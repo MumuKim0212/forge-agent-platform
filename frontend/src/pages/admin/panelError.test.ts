@@ -17,7 +17,7 @@ describe("panelErrorMessage", () => {
     expect(message).not.toBe(detail);
     expect(message).not.toContain(detail);
     expect(message).toBe(
-      "이 정보는 admin 역할만 조회할 수 있습니다. 방금 역할이 바뀌었다면 새로 고침 후 다시 확인하세요.",
+      "이 정보는 관리자 역할만 조회할 수 있습니다. 방금 역할이 바뀌었다면 새로 고침 후 다시 확인하세요.",
     );
   });
 

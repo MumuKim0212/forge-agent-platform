@@ -7,6 +7,7 @@ import { useLoaderOnChange } from "../../loading/useLoader";
 import { Alert } from "../../components/ui/Alert";
 import { Badge, type BadgeTone } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { Card } from "../../components/ui/Card";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
@@ -14,6 +15,7 @@ import { Skeleton } from "../../components/ui/Skeleton";
 import { Table } from "../../components/ui/Table";
 import { Tabs } from "../../components/ui/Tabs";
 import { visibleControls } from "../../components/ui/visibleControls";
+import { formatDateTime } from "../../components/formatTime";
 import type { PendingSignup } from "../../types/api";
 import { panelErrorMessage } from "./panelError";
 import { ROLE_OPTIONS } from "./roleChange";
@@ -113,7 +115,7 @@ export function SignupRequestsPanel() {
       </p>
       {!mayAct && (
         <Alert variant="warning" className="mt-3">
-          승인/거부/재개/비활성화는 admin만 가능합니다. 아래 목록은 조회 전용입니다.
+          승인/거부/재개/비활성화는 관리자만 가능합니다. 아래 목록은 조회 전용입니다.
         </Alert>
       )}
 
@@ -145,145 +147,156 @@ export function SignupRequestsPanel() {
       {loading ? (
         <Skeleton label="가입 요청 목록 불러오는 중" className="mt-4" />
       ) : rows === null ? null : rows.length === 0 ? (
-        <EmptyState className="mt-4" title="표시할 요청이 없습니다" />
+        <Card className="mt-3">
+          <EmptyState title="표시할 요청이 없습니다" />
+        </Card>
       ) : (
-        <Table className="mt-3">
-          <Table.Head>
-            <Table.Row>
-              <Table.HeaderCell>이메일</Table.HeaderCell>
-              <Table.HeaderCell>이름</Table.HeaderCell>
-              <Table.HeaderCell>부서</Table.HeaderCell>
-              <Table.HeaderCell>요청 시각</Table.HeaderCell>
-              <Table.HeaderCell>상태</Table.HeaderCell>
-              {mayAct && <Table.HeaderCell>작업</Table.HeaderCell>}
-            </Table.Row>
-          </Table.Head>
-          <Table.Body>
-            {rows.map((row) => {
-              const noAction =
-                !(mayReview && canApprove(row.status)) &&
-                !(mayReview && canReject(row.status)) &&
-                !(mayReview && canReopen(row.status)) &&
-                !(mayDeactivate && canDeactivate(row.status));
+        <Card className="mt-3">
+          <Table>
+            <Table.Head>
+              <Table.Row>
+                <Table.HeaderCell>이메일</Table.HeaderCell>
+                <Table.HeaderCell>이름</Table.HeaderCell>
+                <Table.HeaderCell>부서</Table.HeaderCell>
+                <Table.HeaderCell>요청 시각</Table.HeaderCell>
+                <Table.HeaderCell>상태</Table.HeaderCell>
+                {mayAct && <Table.HeaderCell>작업</Table.HeaderCell>}
+              </Table.Row>
+            </Table.Head>
+            <Table.Body>
+              {rows.map((row) => {
+                const noAction =
+                  !(mayReview && canApprove(row.status)) &&
+                  !(mayReview && canReject(row.status)) &&
+                  !(mayReview && canReopen(row.status)) &&
+                  !(mayDeactivate && canDeactivate(row.status));
 
-              return (
-                <Table.Row key={row.id}>
-                  <Table.Cell>{visibleControls(row.email)}</Table.Cell>
-                  <Table.Cell>{visibleControls(row.name)}</Table.Cell>
-                  <Table.Cell>{row.department === null ? "—" : visibleControls(row.department)}</Table.Cell>
-                  <Table.Cell>{new Date(row.requested_at).toLocaleString()}</Table.Cell>
-                  <Table.Cell>
-                    <Badge tone={STATUS_TONES[row.status as AccountStatusValue] ?? "neutral"}>
-                      {accountStatusLabel(row.status)}
-                    </Badge>
-                  </Table.Cell>
-                  {mayAct && (
+                return (
+                  <Table.Row key={row.id}>
+                    <Table.Cell>{visibleControls(row.email)}</Table.Cell>
+                    <Table.Cell>{visibleControls(row.name)}</Table.Cell>
+                    <Table.Cell>{row.department === null ? "—" : visibleControls(row.department)}</Table.Cell>
+                    <Table.Cell className="whitespace-nowrap">{formatDateTime(row.requested_at)}</Table.Cell>
                     <Table.Cell>
-                      <div className="flex flex-col gap-2">
-                        {mayReview && canApprove(row.status) && (
-                          <div className="flex items-center gap-2">
-                            <Select
-                              value={selectedRole[row.id] ?? ROLE_OPTIONS[0].value}
-                              onChange={(e) => setSelectedRole({ ...selectedRole, [row.id]: e.target.value })}
-                              aria-label={`${visibleControls(row.name)} 승인 역할`}
-                              className="w-auto"
-                            >
-                              {ROLE_OPTIONS.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </Select>
+                      <Badge tone={STATUS_TONES[row.status as AccountStatusValue] ?? "neutral"}>
+                        {accountStatusLabel(row.status)}
+                      </Badge>
+                    </Table.Cell>
+                    {mayAct && (
+                      <Table.Cell>
+                        <div className="-my-1.5 flex flex-col items-start gap-2">
+                          {mayReview && canApprove(row.status) && (
+                            <div className="flex items-center gap-2">
+                              <Select
+                                fit
+                                compact
+                                value={selectedRole[row.id] ?? ROLE_OPTIONS[0].value}
+                                onChange={(e) => setSelectedRole({ ...selectedRole, [row.id]: e.target.value })}
+                                aria-label={`${visibleControls(row.name)} 승인 역할`}
+                              >
+                                {ROLE_OPTIONS.map((option) => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
+                                  </option>
+                                ))}
+                              </Select>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                busy={busy === row.id}
+                                onClick={() =>
+                                  runAction(
+                                    row.id,
+                                    () =>
+                                      localAccountsApi.approveSignup(row.id, {
+                                        role: selectedRole[row.id] ?? null,
+                                      }),
+                                    `${visibleControls(row.name)}의 가입을 승인했습니다.`,
+                                  )
+                                }
+                              >
+                                승인
+                              </Button>
+                            </div>
+                          )}
+                          {mayReview && canReject(row.status) && (
+                            <div className="flex items-center gap-2">
+                              <div className="w-56 shrink-0">
+                                <Input
+                                  compact
+                                  placeholder="거부 사유 (선택)"
+                                  value={reason[row.id] ?? ""}
+                                  onChange={(e) => setReason({ ...reason, [row.id]: e.target.value })}
+                                  aria-label={`${visibleControls(row.name)} 거부 사유`}
+                                />
+                              </div>
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                busy={busy === row.id}
+                                onClick={() =>
+                                  runAction(
+                                    row.id,
+                                    () => localAccountsApi.rejectSignup(row.id, { reason: reason[row.id] || null }),
+                                    `${visibleControls(row.name)}의 가입 요청을 거부했습니다.`,
+                                  )
+                                }
+                              >
+                                거부
+                              </Button>
+                            </div>
+                          )}
+                          {mayReview && canReopen(row.status) && (
                             <Button
-                              variant="primary"
+                              variant="secondary"
+                              size="sm"
                               busy={busy === row.id}
                               onClick={() =>
                                 runAction(
                                   row.id,
-                                  () =>
-                                    localAccountsApi.approveSignup(row.id, {
-                                      role: selectedRole[row.id] ?? null,
-                                    }),
-                                  `${visibleControls(row.name)}의 가입을 승인했습니다.`,
+                                  () => localAccountsApi.reopenSignup(row.id),
+                                  `${visibleControls(row.name)}의 요청을 다시 대기 상태로 되돌렸습니다.`,
                                 )
                               }
                             >
-                              승인
+                              재개
                             </Button>
-                          </div>
-                        )}
-                        {mayReview && canReject(row.status) && (
-                          <div className="flex items-center gap-2">
-                            <Input
-                              placeholder="거부 사유 (선택)"
-                              value={reason[row.id] ?? ""}
-                              onChange={(e) => setReason({ ...reason, [row.id]: e.target.value })}
-                              aria-label={`${visibleControls(row.name)} 거부 사유`}
-                              className="w-36"
-                            />
+                          )}
+                          {mayDeactivate && canDeactivate(row.status) && (
                             <Button
                               variant="danger"
+                              size="sm"
                               busy={busy === row.id}
-                              onClick={() =>
+                              onClick={() => {
+                                if (
+                                  !window.confirm(
+                                    `${visibleControls(row.name)}(${visibleControls(row.email)})의 접근 권한을 비활성화하시겠습니까?`,
+                                  )
+                                ) {
+                                  return;
+                                }
                                 runAction(
                                   row.id,
-                                  () => localAccountsApi.rejectSignup(row.id, { reason: reason[row.id] || null }),
-                                  `${visibleControls(row.name)}의 가입 요청을 거부했습니다.`,
-                                )
-                              }
+                                  () => localAccountsApi.deactivateUser(row.id),
+                                  `${visibleControls(row.name)}의 계정을 비활성화했습니다.`,
+                                );
+                              }}
                             >
-                              거부
+                              비활성화
                             </Button>
-                          </div>
-                        )}
-                        {mayReview && canReopen(row.status) && (
-                          <Button
-                            variant="secondary"
-                            busy={busy === row.id}
-                            onClick={() =>
-                              runAction(
-                                row.id,
-                                () => localAccountsApi.reopenSignup(row.id),
-                                `${visibleControls(row.name)}의 요청을 다시 대기 상태로 되돌렸습니다.`,
-                              )
-                            }
-                          >
-                            재개
-                          </Button>
-                        )}
-                        {mayDeactivate && canDeactivate(row.status) && (
-                          <Button
-                            variant="danger"
-                            busy={busy === row.id}
-                            onClick={() => {
-                              if (
-                                !window.confirm(
-                                  `${visibleControls(row.name)}(${visibleControls(row.email)})의 접근 권한을 비활성화하시겠습니까?`,
-                                )
-                              ) {
-                                return;
-                              }
-                              runAction(
-                                row.id,
-                                () => localAccountsApi.deactivateUser(row.id),
-                                `${visibleControls(row.name)}의 계정을 비활성화했습니다.`,
-                              );
-                            }}
-                          >
-                            비활성화
-                          </Button>
-                        )}
-                        {noAction && (
-                          <span className="text-xs text-slate-500 dark:text-slate-400">처리할 작업 없음</span>
-                        )}
-                      </div>
-                    </Table.Cell>
-                  )}
-                </Table.Row>
-              );
-            })}
-          </Table.Body>
-        </Table>
+                          )}
+                          {noAction && (
+                            <span className="my-1.5 text-xs leading-5 text-slate-500 dark:text-slate-400">처리할 작업 없음</span>
+                          )}
+                        </div>
+                      </Table.Cell>
+                    )}
+                  </Table.Row>
+                );
+              })}
+            </Table.Body>
+          </Table>
+        </Card>
       )}
     </div>
   );

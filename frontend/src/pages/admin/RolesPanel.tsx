@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 
 import { ApiError } from "../../api/client";
 import { usersApi } from "../../api/users";
-import { Role, canGrantRoles, isSelfRoleChange } from "../../auth/roles";
+import { canGrantRoles, isSelfRoleChange, roleLabel } from "../../auth/roles";
 import { useIdentity } from "../../context/IdentityContext";
 import { Alert } from "../../components/ui/Alert";
-import { Badge, type BadgeTone } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { Card } from "../../components/ui/Card";
 import { Select } from "../../components/ui/Select";
+import { ShortId } from "../../components/ui/ShortId";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Table } from "../../components/ui/Table";
 import { visibleControls } from "../../components/ui/visibleControls";
@@ -22,20 +23,6 @@ import {
   roleApplyText,
   roleChangeFailureMessage,
 } from "./roleChange";
-
-/** Presentation-only tone per role, beside the wire value (c4's discipline —
- * the same one `StatusBadge.tsx`'s `STATUS_TONES` uses). Not exported: no
- * caller outside this panel needs it, and the wire values themselves stay
- * `auth/roles.Role`'s alone to spell. */
-const ROLE_TONES: Record<string, BadgeTone> = {
-  [Role.ADMIN]: "warning",
-  [Role.APPROVER]: "accent",
-  [Role.REQUESTER]: "neutral",
-};
-
-function RoleTag({ role }: { role: string }) {
-  return <Badge tone={ROLE_TONES[role] ?? "neutral"}>{role}</Badge>;
-}
 
 /**
  * Role management.
@@ -101,14 +88,16 @@ export function RolesPanel() {
     setChangeError(null);
     setNotice(null);
     if (newRole === target.role) {
-      setChangeError(`${visibleControls(target.name)}의 역할이 이미 ${target.role}입니다.`);
+      setChangeError(`${visibleControls(target.name)}의 역할이 이미 ${roleLabel(target.role)}입니다.`);
       return;
     }
 
     setSaving(target.id);
     try {
       const updated = await usersApi.changeRole(target.id, { role: newRole });
-      setNotice(`${visibleControls(updated.name)}의 역할을 ${target.role} → ${updated.role}로 변경했습니다.`);
+      setNotice(
+        `${visibleControls(updated.name)}의 역할을 ${roleLabel(target.role)} → ${roleLabel(updated.role)}로 변경했습니다.`,
+      );
       // The backend
       // re-reads `role` per request regardless, but an admin who demotes
       // themselves otherwise keeps seeing the old nav/console access until a
@@ -134,12 +123,12 @@ export function RolesPanel() {
   return (
     <div>
       <p className="text-sm text-slate-600 dark:text-slate-400">
-        역할 사다리는 requester &lt; approver &lt; admin이며, 이 세 값 외에는 지정할 수 없습니다.
-        {` ${adminCountSentence(adminCount)} `}마지막 admin은 강등할 수 없습니다.
+        역할은 요청자 &lt; 승인자 &lt; 관리자 순서이며, 이 세 값 외에는 지정할 수 없습니다.
+        {` ${adminCountSentence(adminCount)} `}마지막 관리자는 강등할 수 없습니다.
       </p>
       {!mayGrant && (
         <Alert variant="warning" className="mt-3">
-          역할 변경은 admin만 가능합니다. 아래 목록은 조회 전용입니다.
+          역할 변경은 관리자만 가능합니다. 아래 목록은 조회 전용입니다.
         </Alert>
       )}
 
@@ -162,65 +151,64 @@ export function RolesPanel() {
       {loading ? (
         <Skeleton label="사용자 목록 불러오는 중" className="mt-4" />
       ) : (
-        <Table className="mt-3">
-          <Table.Head>
-            <Table.Row>
-              <Table.HeaderCell>사용자</Table.HeaderCell>
-              <Table.HeaderCell>이메일</Table.HeaderCell>
-              <Table.HeaderCell>현재 역할</Table.HeaderCell>
-              {mayGrant && <Table.HeaderCell>변경</Table.HeaderCell>}
-            </Table.Row>
-          </Table.Head>
-          <Table.Body>
-            {users.map((user) => {
-              const isSelf = isSelfRoleChange(currentUser, user);
-              return (
-                <Table.Row key={user.id}>
-                  <Table.Cell>
-                    {visibleControls(user.name)}
-                    {isSelf && <strong className="text-accent dark:text-indigo-400"> (본인)</strong>}
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{user.id}</div>
-                  </Table.Cell>
-                  <Table.Cell>{visibleControls(user.email)}</Table.Cell>
-                  <Table.Cell>
-                    <RoleTag role={user.role} />
-                  </Table.Cell>
-                  {mayGrant && (
-                    <Table.Cell>
-                      <div className="flex items-center gap-2">
-                        <Select
-                          value={selected[user.id] ?? user.role}
-                          onChange={(e) => setSelected({ ...selected, [user.id]: e.target.value })}
-                          aria-label={`${visibleControls(user.name)} 역할`}
-                          className="w-auto"
-                        >
-                          {ROLE_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </Select>
-                        <Button
-                          variant="secondary"
-                          busy={saving === user.id}
-                          aria-label={roleApplyLabel(visibleControls(user.name), saving === user.id)}
-                          onClick={() => applyRole(user)}
-                        >
-                          {roleApplyText(saving === user.id)}
-                        </Button>
-                      </div>
-                      {isSelf && (
-                        <Alert variant="warning" className="mt-2">
-                          {SELF_CHANGE_NOTICE}
-                        </Alert>
-                      )}
+        <Card className="mt-3">
+          <Table>
+            <Table.Head>
+              <Table.Row>
+                <Table.HeaderCell>사용자</Table.HeaderCell>
+                <Table.HeaderCell>이메일</Table.HeaderCell>
+                <Table.HeaderCell>현재 역할</Table.HeaderCell>
+                {mayGrant && <Table.HeaderCell>변경</Table.HeaderCell>}
+              </Table.Row>
+            </Table.Head>
+            <Table.Body>
+              {users.map((user) => {
+                const isSelf = isSelfRoleChange(currentUser, user);
+                return (
+                  <Table.Row key={user.id}>
+                    <Table.Cell className="whitespace-nowrap">
+                      {visibleControls(user.name)}
+                      {isSelf && <strong className="font-medium"> (본인)</strong>} <ShortId>{user.id}</ShortId>
                     </Table.Cell>
-                  )}
-                </Table.Row>
-              );
-            })}
-          </Table.Body>
-        </Table>
+                    <Table.Cell className="text-slate-600 dark:text-slate-300">{visibleControls(user.email)}</Table.Cell>
+                    <Table.Cell className="whitespace-nowrap">{roleLabel(user.role)}</Table.Cell>
+                    {mayGrant && (
+                      <Table.Cell>
+                        <div className="-my-1.5 flex items-center gap-2">
+                          <Select
+                            fit
+                            compact
+                            value={selected[user.id] ?? user.role}
+                            onChange={(e) => setSelected({ ...selected, [user.id]: e.target.value })}
+                            aria-label={`${visibleControls(user.name)} 역할`}
+                          >
+                            {ROLE_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </Select>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            busy={saving === user.id}
+                            aria-label={roleApplyLabel(visibleControls(user.name), saving === user.id)}
+                            onClick={() => applyRole(user)}
+                          >
+                            {roleApplyText(saving === user.id)}
+                          </Button>
+                        </div>
+                        {isSelf && (
+                          <p className="mt-3 max-w-md text-xs text-slate-500 dark:text-slate-400">{SELF_CHANGE_NOTICE}</p>
+                        )}
+                      </Table.Cell>
+                    )}
+                  </Table.Row>
+                );
+              })}
+            </Table.Body>
+          </Table>
+        </Card>
       )}
     </div>
   );

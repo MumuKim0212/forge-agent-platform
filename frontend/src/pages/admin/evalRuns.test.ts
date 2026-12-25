@@ -493,7 +493,7 @@ describe("start messages", () => {
   it("explains a refused start by its status, never by the server text", () => {
     expect(evalStartFailureMessage(409)).toContain("이미 진행 중");
     expect(evalStartFailureMessage(422)).toContain("실행기");
-    expect(evalStartFailureMessage(403)).toContain("admin");
+    expect(evalStartFailureMessage(403)).toContain("관리자");
     expect(evalStartFailureMessage(500)).toContain("시작하지 못했습니다");
   });
 

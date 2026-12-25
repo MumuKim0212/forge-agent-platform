@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import { Alert } from "../components/ui/Alert";
 import { Button } from "../components/ui/Button";
+import { Code } from "../components/ui/Code";
 import { visibleControls } from "../components/ui/visibleControls";
 import { useIdentity } from "../context/IdentityContext";
 
@@ -31,41 +32,42 @@ export function identitySwitchFailureMessage(_err: unknown, fallback: string): s
 export function IdentitySwitcherPage({ next }: { next: string }) {
   const { devIdentities, selectDevIdentity } = useIdentity();
   const navigate = useNavigate();
-  const [selecting, setSelecting] = useState(false);
+  const [selecting, setSelecting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSelect(userId: string) {
     setError(null);
-    setSelecting(true);
+    setSelecting(userId);
     try {
       await selectDevIdentity(userId);
       navigate(next, { replace: true });
     } catch (err) {
       setError(identitySwitchFailureMessage(err, "아이덴티티 선택에 실패했습니다."));
     } finally {
-      setSelecting(false);
+      setSelecting(null);
     }
   }
 
   return (
     <div>
-      <Alert variant="warning" className="mb-4">
-        개발 모드: 아이덴티티 스위처 — 백엔드가 <code>AUTH_MODE=dev</code>로 동작할 때만
-        표시됩니다. 운영 환경에서는 SSO(OIDC) 로그인만 사용됩니다.
-      </Alert>
-      <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">사용자 선택</h2>
+      <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">사용자 선택</h2>
+      <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+        개발 모드에서만 나오는 화면입니다. 백엔드가 <Code className="inline-block">AUTH_MODE=dev</Code>로 동작할 때
+        사용자를 골라 바로 들어갑니다.
+      </p>
       {devIdentities.length === 0 ? (
         <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
           선택할 수 있는 사용자가 없습니다.
         </p>
       ) : (
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-6 grid grid-cols-2 gap-2">
           {devIdentities.map((identity) => (
             <li key={identity.id}>
               <Button
                 variant="secondary"
                 className="w-full justify-start"
-                busy={selecting}
+                busy={selecting === identity.id}
+                disabled={selecting !== null}
                 onClick={() => handleSelect(identity.id)}
               >
                 {visibleControls(identity.name)}

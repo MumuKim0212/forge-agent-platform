@@ -345,7 +345,7 @@ describe("focus after the un-archive ends", () => {
     await user.keyboard("{Enter}");
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("소유자 또는 admin만 보관을 해제할 수 있습니다");
+    expect(alert).toHaveTextContent("소유자 또는 관리자만 보관을 해제할 수 있습니다");
     await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
@@ -493,9 +493,9 @@ describe("a failed un-archive's alert does not outlive what it was about", () =>
 
     const { alert } = await failUnarchive(user, new ApiError(403, "Forbidden", "Forbidden"), someoneElsesNow);
 
-    expect(alert).toHaveTextContent("소유자 또는 admin만 보관을 해제할 수 있습니다");
+    expect(alert).toHaveTextContent("소유자 또는 관리자만 보관을 해제할 수 있습니다");
     await waitFor(() => expect(screen.queryByRole("button", TRIGGER)).toBeNull());
-    expect(screen.getByRole("alert")).toHaveTextContent("소유자 또는 admin만 보관을 해제할 수 있습니다");
+    expect(screen.getByRole("alert")).toHaveTextContent("소유자 또는 관리자만 보관을 해제할 수 있습니다");
   });
 
   it("a later un-archive attempt replaces the alert instead of stacking a second one", async () => {
@@ -545,7 +545,7 @@ describe("the change-request form is out of the tab order until this reader may 
 
     expect(await screen.findByRole("textbox", FORM_FIELD)).toBeDisabled();
     expect(screen.getByRole("button", { name: "제출" })).toBeDisabled();
-    expect(screen.getByText(/변경 요청은 프로젝트 소유자 또는 admin 역할만 보낼 수 있습니다/)).toBeInTheDocument();
+    expect(screen.getByText(/변경 요청은 프로젝트 소유자 또는 관리자 역할만 보낼 수 있습니다/)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull(); // a standing fact, so it is not announced
   });
 
@@ -571,7 +571,7 @@ describe("the change-request form is out of the tab order until this reader may 
     await user.click(screen.getByRole("button", { name: "제출" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "변경 요청은 프로젝트 소유자 또는 admin 역할만 보낼 수 있습니다",
+      "변경 요청은 프로젝트 소유자 또는 관리자 역할만 보낼 수 있습니다",
     );
   });
 

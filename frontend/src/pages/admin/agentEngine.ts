@@ -13,6 +13,7 @@
  *   selection. With nothing stored the page says nothing about it, rather than crediting anyone.
  */
 import { engineLabel } from "../../components/engineDisplay";
+import { formatDateTime } from "../../components/formatTime";
 import { visibleControls } from "../../components/ui/visibleControls";
 import type { AgentEngineSelection } from "../../types/api";
 
@@ -59,11 +60,6 @@ export function engineRows(selection: AgentEngineSelection): EngineRowView[] {
   }));
 }
 
-function defaultFormat(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
-}
-
 /**
  * Who selected the current engine and when. `source` is the contract: `"stored"` is an admin's
  * choice (with a name and a time), `"default"` is nobody having chosen yet and yields `null`
@@ -73,7 +69,7 @@ function defaultFormat(iso: string): string {
  */
 export function selectionProvenance(
   selection: AgentEngineSelection,
-  format: (iso: string) => string = defaultFormat,
+  format: (iso: string) => string = formatDateTime,
 ): string | null {
   if (selection.source === "stored") {
     const who = selection.set_by_name ? visibleControls(selection.set_by_name) : "알 수 없는 사용자";
@@ -99,7 +95,7 @@ export function engineChangeFailureMessage(status: number): string {
     case 422:
       return "이 엔진은 선택할 수 없습니다. 키가 설정되지 않았거나 알 수 없는 엔진입니다. 목록을 새로 고친 뒤 사용 가능한 엔진을 선택하세요.";
     case 403:
-      return "에이전트 엔진 선택은 admin만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.";
+      return "에이전트 엔진 선택은 관리자만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.";
     default:
       return "에이전트 엔진 변경에 실패했습니다. 기존 선택은 그대로입니다.";
   }

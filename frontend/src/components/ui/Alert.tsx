@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cx } from "./cx";
+import { Icon } from "./Icon";
 
 export type AlertVariant = "error" | "success" | "warning" | "info";
 
@@ -28,14 +29,14 @@ export interface AlertProps {
 
 const VARIANT_CLASSES: Record<AlertVariant, string> = {
   error:
-    "border-danger/30 bg-danger-subtle text-danger-strong dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300",
+    "border-danger/25 bg-danger-subtle/60 text-danger-strong dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300",
   success:
-    "border-success/30 bg-success-subtle text-success-strong dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300",
+    "border-success/25 bg-success-subtle/50 text-success-strong dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300",
   warning:
-    "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300",
+    "border-amber-300/70 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300",
   // A neutral notice that is neither a fault nor a caution: a state the user is
   // expected to be in, such as an account waiting for approval.
-  info: "border-accent/30 bg-accent-subtle text-accent-hover dark:border-indigo-900 dark:bg-accent-subtle-dark dark:text-indigo-300",
+  info: "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",
 };
 
 /**
@@ -55,9 +56,10 @@ export function Alert({ variant, live = false, children, className }: AlertProps
   return (
     <p
       role={live ? "alert" : undefined}
-      className={cx("rounded-control border px-3 py-2 text-sm", VARIANT_CLASSES[variant], className)}
+      className={cx("flex gap-2 rounded-control border px-3 py-2 text-sm", VARIANT_CLASSES[variant], className)}
     >
-      {children}
+      <Icon name={variant} className="mt-0.5 h-4 w-4" />
+      <span className="min-w-0">{children}</span>
     </p>
   );
 }

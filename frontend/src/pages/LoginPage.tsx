@@ -94,7 +94,7 @@ export function LoginPage() {
 
   return (
     <AuthPageShell>
-      <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">로그인</h2>
+      <h2 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">로그인</h2>
       <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
         사내 SSO(OIDC)로 로그인합니다. 로그인 후 원래 보려던 화면으로 돌아갑니다.
       </p>
@@ -108,7 +108,7 @@ export function LoginPage() {
         which reads as a broken logout. See the task Result for the tradeoff.
       */}
       <Button
-        className="mt-4 w-full"
+        className="mt-6 w-full"
         onClick={() => window.location.assign(authApi.loginStartUrl(next))}
       >
         SSO로 로그인

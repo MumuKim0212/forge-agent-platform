@@ -18,6 +18,7 @@
 import { riskTierLabel } from "../../components/approvalDisplay";
 import { buildFailureReasonLabel } from "../../components/buildFailure";
 import { engineLabel } from "../../components/engineDisplay";
+import { formatDateTime } from "../../components/formatTime";
 import { caseAttemptsText, repairSettingLabel } from "../../components/repairAttempts";
 import { policyCheckLabels } from "../../components/policyCheckDisplay";
 import type { BadgeTone } from "../../components/ui/Badge";
@@ -68,11 +69,6 @@ export function formatDuration(seconds: number | null): string | null {
 
 export function formatTokens(tokens: number | null): string {
   return tokens === null ? "—" : tokens.toLocaleString("en-US");
-}
-
-function defaultFormat(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -155,7 +151,7 @@ export interface RunRowView {
 
 export function runRows(
   runs: ReadonlyArray<EvalRun>,
-  format: (iso: string) => string = defaultFormat,
+  format: (iso: string) => string = formatDateTime,
 ): RunRowView[] {
   return runs.map((run) => {
     const inProgress = isRunInProgress(run);
@@ -270,7 +266,7 @@ export function evalStartFailureMessage(status: number): string {
     case 422:
       return "평가 실행을 시작할 수 없습니다. 샌드박스 실행기가 비활성이거나 선택된 에이전트 엔진을 사용할 수 없습니다. 서버 설정과 에이전트 엔진 탭을 확인하세요.";
     case 403:
-      return "평가 실행은 admin만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.";
+      return "평가 실행은 관리자만 할 수 있습니다. 방금 본인 권한이 바뀌었다면 새로 고침 후 다시 확인하세요.";
     default:
       return "평가 실행을 시작하지 못했습니다. 실행이 시작되었는지 아래 목록에서 확인하세요.";
   }
