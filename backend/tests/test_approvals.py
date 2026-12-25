@@ -109,21 +109,11 @@ def test_list_approvals_status_filter(client, db_session, project_row, approver_
 
 def test_list_approvals_costs_no_more_queries_when_it_is_longer(client, db_session, seeded_ids, approver_id):
     """An open console reads the list again every few seconds."""
+    queries: list[str] = []
 
-    def queries_for_a_read() -> int:
-        db_session.expunge_all()
-        seen: list[str] = []
-
-        def note(_conn, _cursor, statement, *_rest) -> None:
-            seen.append(statement)
-
-        event.listen(db_session.get_bind(), "before_cursor_execute", note)
-        try:
-            listed = client.get("/api/approvals", headers={"X-Forge-User-Id": approver_id})
-        finally:
-            event.remove(db_session.get_bind(), "before_cursor_execute", note)
-        assert len(listed.json()) == len(costs) + 1
-        return len(seen)
+    @event.listens_for(db_session.get_bind(), "before_cursor_execute")
+    def _note(_conn, _cursor, statement, *_rest):
+        queries.append(statement)
 
     costs: list[int] = []
     for n in range(3):
@@ -136,7 +126,11 @@ def test_list_approvals_costs_no_more_queries_when_it_is_longer(client, db_sessi
         db_session.add(project)
         db_session.flush()
         _make_request(db_session, project, flag_check="secrets_pii")
-        costs.append(queries_for_a_read())
+        db_session.expunge_all()
+        queries.clear()
+        listed = client.get("/api/approvals", headers={"X-Forge-User-Id": approver_id})
+        assert len(listed.json()) == n + 1
+        costs.append(len(queries))
     assert costs[0] == costs[-1], costs
 
 
