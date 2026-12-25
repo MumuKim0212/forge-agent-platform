@@ -1,7 +1,10 @@
+import { useState } from "react";
+
 import { isApprovalPending } from "../auth/approvalGate";
+import { keep, readKept } from "../browserStorage";
 import { approvalStatusLabel, approvalStatusTone, riskTierLabel, riskTierTone } from "./approvalDisplay";
 import { auditActionLabel } from "./auditDisplay";
-import { Badge, cx, EmptyState, Icon, linkClassName, type IconName } from "./ui";
+import { Badge, cx, EmptyState, Icon, linkClassName, Select, type IconName } from "./ui";
 import { buildFailureLines } from "./buildFailure";
 import { queueWaitLine } from "./buildQueue";
 import { buildTypeLabel, isBuildNotImplemented } from "./buildStatus";
@@ -14,6 +17,7 @@ import { asPreviewStartFailure } from "./previewStartFailure";
 import { asChangedCounts, asStringList, changedCountsLine, requestTextLine } from "./measuredFactsLines";
 import { policyCheckLabels } from "./policyCheckDisplay";
 import { StatusBadge } from "./StatusBadge";
+import { timelineRows, type TimelineOrder, type TimelineShow } from "./timelineView";
 import type { TimelineEntry } from "../types/api";
 
 const KIND_ICONS: Record<Exclude<TimelineEntry["kind"], "audit_log">, IconName> = {
@@ -185,7 +189,7 @@ function renderEntry(entry: TimelineEntry, canReadTrace: boolean) {
   }
 }
 
-/** The entries as they came, oldest first, cut where the day changes. */
+/** The entries in the order given, cut where the day changes. */
 function byDay(entries: TimelineEntry[]): { day: string; entries: TimelineEntry[] }[] {
   const days: { day: string; entries: TimelineEntry[] }[] = [];
   for (const entry of entries) {
@@ -220,24 +224,58 @@ function TimelineRow({ entry, canReadTrace }: { entry: TimelineEntry; canReadTra
   );
 }
 
+/** The order a reader chose holds for every project they open next; what they filtered out does not. */
+const ORDER_KEY = "forge.timelineOrder";
+
 /**
  * `canReadTrace` is the caller's answer from the named predicate `canReadBuildTrace`
  * (owner or approver+). It defaults to false: a caller that does not say gets no
  * trace entry point.
  */
 export function Timeline({ entries, canReadTrace = false }: { entries: TimelineEntry[]; canReadTrace?: boolean }) {
+  const [show, setShow] = useState<TimelineShow>("all");
+  const [order, setOrder] = useState<TimelineOrder>(() => (readKept(ORDER_KEY) === "newest" ? "newest" : "oldest"));
+
   if (entries.length === 0) {
     return <EmptyState tone="neutral" title="아직 활동이 없습니다" />;
   }
 
+  const rows = timelineRows(entries, show, order);
   return (
     <div className="space-y-6">
-      {byDay(entries).map(({ day, entries: ofDay }) => (
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-slate-700 dark:text-slate-300">
+        <label className="flex items-center gap-2">
+          <span className="whitespace-nowrap">순서</span>
+          <Select
+            fit
+            value={order}
+            onChange={(e) => {
+              const chosen = e.target.value as TimelineOrder;
+              setOrder(chosen);
+              keep(ORDER_KEY, chosen);
+            }}
+          >
+            <option value="oldest">오래된 순</option>
+            <option value="newest">최신순</option>
+          </Select>
+        </label>
+        <label className="flex items-center gap-2">
+          <span className="whitespace-nowrap">보기</span>
+          <Select fit value={show} onChange={(e) => setShow(e.target.value as TimelineShow)}>
+            <option value="all">전체</option>
+            <option value="steps">감사 기록 제외</option>
+            <option value="audit">감사 기록만</option>
+          </Select>
+        </label>
+      </div>
+      {rows.length === 0 && <EmptyState tone="neutral" title="조건에 맞는 활동이 없습니다" />}
+      {byDay(rows).map(({ day, entries: ofDay }) => (
         <section key={day}>
           <h3 className="mb-3 text-[13px] font-medium text-slate-500 dark:text-slate-400">{day}</h3>
           <ul>
             {ofDay.map((entry, idx) => (
-              <TimelineRow key={idx} entry={entry} canReadTrace={canReadTrace} />
+              // What is open inside a row moves with it. An audit record has no id, and nothing to open.
+              <TimelineRow key={String(entry.data.id ?? idx)} entry={entry} canReadTrace={canReadTrace} />
             ))}
           </ul>
         </section>

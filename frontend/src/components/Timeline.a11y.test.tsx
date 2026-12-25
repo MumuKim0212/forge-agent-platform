@@ -11,6 +11,7 @@
  * `buildFailure.test.ts`.
  */
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { Timeline } from "./Timeline";
@@ -172,5 +173,44 @@ describe("Timeline — entries are grouped by day", () => {
       ["프로젝트 생성", "배포 확정"],
       ["서비스 활성화"],
     ]);
+  });
+
+  const order = () => screen.getByRole("combobox", { name: "순서" });
+  const rows = () =>
+    screen.getAllByRole("listitem").map((e) => (e.querySelector("strong") ?? e.querySelector("div"))?.textContent);
+
+  it("is turned round and filtered, and the next project opens in the order last chosen", async () => {
+    const day: TimelineEntry[] = [
+      audit(new Date(2026, 8, 1, 9, 0), "project.created"),
+      { ...FAILED_BUILD, ts: new Date(2026, 8, 1, 10, 0).toISOString() },
+    ];
+    const { unmount } = render(<Timeline entries={day} />);
+    expect(rows()).toEqual(["프로젝트 생성", "빌드"]);
+
+    await userEvent.selectOptions(order(), "최신순");
+    expect(rows()).toEqual(["빌드", "프로젝트 생성"]);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "보기" }), "감사 기록만");
+    expect(rows()).toEqual(["프로젝트 생성"]);
+
+    unmount();
+    render(<Timeline entries={day} />);
+    expect(rows()).toEqual(["빌드", "프로젝트 생성"]);
+  });
+
+  it("keeps what is open in a row open when the order turns", async () => {
+    const build = (id: string, hour: number): TimelineEntry => ({
+      kind: "build",
+      ts: new Date(2026, 8, 1, hour).toISOString(),
+      data: { id, type: "create", status: "SUCCEEDED", agent_summary: `summary of ${id}` },
+    });
+    render(<Timeline entries={[build("b1", 9), build("b2", 10)]} />);
+    const summaryOf = (id: string) => screen.getByText(`summary of ${id}`).closest("details");
+    summaryOf("b1")!.open = true;
+
+    await userEvent.selectOptions(order(), "최신순");
+
+    expect(summaryOf("b1")).toHaveAttribute("open");
+    expect(summaryOf("b2")).not.toHaveAttribute("open");
   });
 });
