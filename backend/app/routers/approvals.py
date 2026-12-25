@@ -128,12 +128,18 @@ def list_approvals(
     filter, and refuses with the same shape as approve/reject. A requester sees
     their own request's status in the project timeline, not here."""
     _require_approver(current_user)
-    stmt = select(ApprovalRequest)
+    # An open console reads this again every few seconds, so what `_to_summary` looks up comes with the
+    # requests: `db.get` finds it in the session, where `rows` keeps it.
+    stmt = (
+        select(ApprovalRequest, Project, User, Build)
+        .outerjoin(Project, Project.id == ApprovalRequest.project_id)
+        .outerjoin(User, User.id == ApprovalRequest.requester_id)
+        .outerjoin(Build, Build.id == ApprovalRequest.build_id)
+    )
     if status:
         stmt = stmt.where(ApprovalRequest.status == status)
-    stmt = stmt.order_by(ApprovalRequest.created_at.desc())
-    requests = list(db.scalars(stmt))
-    return [_to_summary(r, db) for r in requests]
+    rows = db.execute(stmt.order_by(ApprovalRequest.created_at.desc())).all()
+    return [_to_summary(request, db) for request, *_ in rows]
 
 
 @router.get("/pending-count", response_model=PendingApprovalCountOut)

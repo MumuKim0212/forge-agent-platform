@@ -84,6 +84,9 @@ export function useLoaderOnChange<T>(
   return { ...handle, reload };
 }
 
+/** How often a list that other people change is read again while it is on screen. */
+export const LIST_POLL_INTERVAL_MS = 15_000;
+
 /** While `enabled`, calls `poll` every `intervalMs`, the next one scheduled only after the previous
  * settles (`poller.ts`). Stops when `enabled` goes false or the component unmounts. */
 export function usePolling(enabled: boolean, poll: () => Promise<unknown>, intervalMs: number): void {

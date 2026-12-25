@@ -5,7 +5,7 @@ import { formatDate, formatDateTime } from "../components/formatTime";
 import { StatusBadge, statusLabel } from "../components/StatusBadge";
 import { Alert, Button, ButtonLink, Card, EmptyState, Input, Select, Skeleton, Table, TextLink } from "../components/ui";
 import { visibleControls } from "../components/ui/visibleControls";
-import { useLoaderOnChange } from "../loading/useLoader";
+import { LIST_POLL_INTERVAL_MS, useLoaderOnChange, usePolling } from "../loading/useLoader";
 import {
   isFiltered,
   lastPageOf,
@@ -74,12 +74,16 @@ export function ProjectRegistryPage() {
   const { query, text, setText, show } = useProjectQuery();
   // The rows stay while the next ones load: a list that blinks at every pause in typing cannot be read.
   const list = useLoaderOnChange<ProjectResults>(
-    (signal) => loadProjects(query, { signal }),
+    (signal, background) => loadProjects(query, { signal, background }),
     [query.q, query.status, query.page],
     (err) => projectRegistryFailureMessage(err, LOAD_FAILURE_FALLBACK),
     { keepData: true },
   );
   const shown = list.data;
+  // No polling after a failed search: the rows kept from the one before answer something else, and a
+  // failed poll would put them back on screen.
+  const failed = list.error !== null && !list.errorIsBackground;
+  usePolling(!failed, () => list.reload({ background: true }), LIST_POLL_INTERVAL_MS);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   /** The next page starts at its top, for the eye and for the keyboard, as any other page does. */
@@ -123,9 +127,17 @@ export function ProjectRegistryPage() {
       <div ref={listRef} role="region" aria-label="프로젝트 목록" tabIndex={-1} className="outline-none">
         {/* Mounted before its text, so that a screen reader hears how many a search found. */}
         <p role="status" className="mb-3 text-sm text-slate-600 empty:hidden dark:text-slate-300">
-          {shown !== null && list.error === null && projectCountLine(shown.total, shown.query)}
+          {shown !== null && !failed && projectCountLine(shown.total, shown.query)}
         </p>
-        {list.error !== null ? (
+        {list.errorIsBackground && (
+          <Alert variant="warning" className="mb-4">
+            목록을 새로 고치지 못했습니다. 아래 목록은 최신이 아닐 수 있습니다.{" "}
+            <Button variant="secondary" size="sm" onClick={() => void list.reload({ keepData: true })}>
+              다시 시도
+            </Button>
+          </Alert>
+        )}
+        {failed ? (
           // Instead of the rows: the ones that were here answer an earlier search.
           <Alert variant="error" live>
             {list.error}{" "}

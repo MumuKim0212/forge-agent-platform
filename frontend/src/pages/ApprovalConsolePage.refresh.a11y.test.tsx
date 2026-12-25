@@ -3,13 +3,14 @@
  * ADR 0021 §Amendment 2026-08-30 (names and live regions only): the console inside the shell, while
  * the requests it lists change under it.
  */
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { approvalsApi } from "../api/approvals";
 import { Layout } from "../components/Layout";
+import { LIST_POLL_INTERVAL_MS } from "../loading/useLoader";
 import type { ApprovalRequest, ApprovalRequestSummary } from "../types/api";
 import { ApprovalConsolePage } from "./ApprovalConsolePage";
 
@@ -80,6 +81,10 @@ beforeEach(() => {
   vi.mocked(approvalsApi.approve).mockReset().mockImplementation(async (id) => decide(id, "APPROVED"));
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 function open() {
   render(
     <MemoryRouter initialEntries={["/approvals"]}>
@@ -104,5 +109,58 @@ describe("the menu's count", () => {
 
     expect(await screen.findByRole("link", { name: "승인 콘솔 대기 1건" })).toBeInTheDocument();
     expect(approvalsApi.pendingCount).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a list that reads itself again", () => {
+  const reason = () => screen.getByRole("textbox", { name: /반려 사유/ });
+  const nextRead = () => act(() => vi.advanceTimersByTimeAsync(LIST_POLL_INTERVAL_MS));
+
+  /** With 휴가 도구 open and a reason half typed. */
+  async function openAndType() {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open();
+    await userEvent.click(await row("휴가 도구"));
+    await screen.findByRole("group", { name: "결정" });
+    await userEvent.type(reason(), "외부 접속");
+  }
+
+  it("shows a new request without touching what the approver is typing, or a word", async () => {
+    await openAndType();
+
+    held = [summary("a3", "설문 도구"), ...held];
+    await nextRead();
+
+    expect(await row("설문 도구")).toBeInTheDocument();
+    expect(reason()).toHaveValue("외부 접속");
+    expect(reason()).toHaveFocus();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(vi.mocked(approvalsApi.list).mock.lastCall?.[1]).toMatchObject({ background: true });
+    expect(approvalsApi.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when someone else decides on the open request, and no longer offers a decision on it", async () => {
+    await openAndType();
+
+    decide("a1", "APPROVED");
+    await nextRead();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("그사이 이 요청의 상태가 바뀌었습니다: 승인됨");
+    expect(screen.queryByRole("button", { name: "승인" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "반려" })).toBeNull();
+  });
+
+  it("keeps the console when a read fails, and mentions it without interrupting", async () => {
+    await openAndType();
+
+    vi.mocked(approvalsApi.list).mockRejectedValueOnce(new Error("down"));
+    await nextRead();
+
+    expect(screen.getByText(/목록을 새로 고치지 못했습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(reason()).toHaveValue("외부 접속");
+
+    await nextRead();
+    expect(screen.queryByText(/목록을 새로 고치지 못했습니다/)).toBeNull();
   });
 });

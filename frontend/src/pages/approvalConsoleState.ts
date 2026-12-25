@@ -1,6 +1,7 @@
 /**
- * What the approval console does when an answer arrives after the reader has moved on, and which
- * of its screens a list read leaves up (ADR 0021: decision logic, so a `node` test reaches it).
+ * What the approval console does when an answer arrives after the reader has moved on, which of its
+ * screens a list read leaves up, and what a newer list says about the open request (ADR 0021: decision
+ * logic, so a `node` test reaches it).
  *
  * Two defects of the same family: a result that arrives later is allowed to rewrite what the reader
  * chose or to hide what they were working on.
@@ -14,8 +15,11 @@
  *   fails and only sets an error; the page used to put that error in place of everything, including
  *   the open request and the news that a decision had just landed.
  */
+import { isApprovalPending } from "../auth/approvalGate";
+import { approvalStatusLabel } from "../components/approvalDisplay";
+import { approvalsSoFar } from "../components/approvalDetailView";
 import { visibleControls } from "../components/ui/visibleControls";
-import type { ApprovalRequestSummary } from "../types/api";
+import type { ApprovalRequest, ApprovalRequestSummary } from "../types/api";
 import {
   approvalDecisionFailureMessage,
   shouldRereadAfterDecisionFailure,
@@ -57,6 +61,24 @@ export function decisionRefusalFollowUp(refusal: DecisionRefusal): DecisionFollo
  * only while the request it was sent for is still the one they chose. */
 export function decisionStillChosen(decidedId: string, chosenId: string | null): boolean {
   return decidedId === chosenId;
+}
+
+/**
+ * What a fresh list says about the open request that its pane, read earlier, does not know: someone else
+ * decided on it, or a newer build replaced it. Then the pane is read again, and `message` says why its
+ * buttons go (`null` when they stay: one approval of several). `null` when the two agree.
+ */
+export function newsOfOpenRequest(
+  open: ApprovalRequest,
+  rows: ApprovalRequestSummary[],
+): { message: string | null } | null {
+  const row = rows.find((r) => r.id === open.id);
+  // A decided request never changes again, so a pane that shows one is never the older of the two.
+  if (row === undefined || !isApprovalPending(open.status)) return null;
+  if (row.status !== open.status) {
+    return { message: `그사이 이 요청의 상태가 바뀌었습니다: ${approvalStatusLabel(row.status)}` };
+  }
+  return row.approvals_so_far === approvalsSoFar(open.decisions) ? null : { message: null };
 }
 
 export type ConsolePane = "skeleton" | "error" | "empty" | "console";

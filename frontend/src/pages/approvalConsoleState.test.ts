@@ -2,17 +2,18 @@
  * The approval console's two stale-answer defects, as pure decisions (ADR 0021): what a
  * refused decision does when the approver has since opened another request, and which screen a
  * failed list re-read leaves up. The page wiring (`chosenIdRef`, the render chain) is not mounted
- * by any test; these are the functions it calls.
+ * by any test; these are the functions it calls. And what a newer list says about the open request.
  */
 import { describe, expect, it } from "vitest";
 
 import { ApiError, NETWORK_ERROR_COPY, NETWORK_ERROR_STATUS } from "../api/client";
-import type { ApprovalRequestSummary } from "../types/api";
+import type { ApprovalRequest, ApprovalRequestSummary } from "../types/api";
 import {
   LIST_STALE_NOTICE,
   consoleView,
   decisionRefusalFollowUp,
   decisionStillChosen,
+  newsOfOpenRequest,
 } from "./approvalConsoleState";
 import {
   ALREADY_DECIDED_MESSAGE,
@@ -134,6 +135,32 @@ function summary(id: string): ApprovalRequestSummary {
     created_at: "2026-10-28T00:00:00Z",
   };
 }
+
+describe("newsOfOpenRequest: what a fresh list says that the open pane does not know", () => {
+  const open = (status: string, approvals = 0) =>
+    ({ id: "a", status, decisions: Array.from({ length: approvals }, () => ({ decision: "approve" })) }) as ApprovalRequest;
+  const row = (status: string, approvals_so_far = 0) => ({ ...summary("a"), status, approvals_so_far });
+
+  it("a decision made elsewhere, or a newer build: the pane is read again and told why", () => {
+    expect(newsOfOpenRequest(open("PENDING"), [summary("b"), row("APPROVED", 1)])).toEqual({
+      message: "그사이 이 요청의 상태가 바뀌었습니다: 승인됨",
+    });
+    expect(newsOfOpenRequest(open("PENDING"), [row("SUPERSEDED")])?.message).toContain("새 빌드로 대체됨");
+  });
+
+  it("one more approval of several: read again, with nothing to explain", () => {
+    expect(newsOfOpenRequest(open("PENDING"), [row("PENDING", 1)])).toEqual({ message: null });
+  });
+
+  it("nothing when they agree, or when the row is gone", () => {
+    expect(newsOfOpenRequest(open("PENDING", 1), [row("PENDING", 1)])).toBeNull();
+    expect(newsOfOpenRequest(open("PENDING"), [summary("b")])).toBeNull();
+  });
+
+  it("nothing for a pane that is ahead of the list: a decided request does not go back to pending", () => {
+    expect(newsOfOpenRequest(open("APPROVED", 1), [row("PENDING")])).toBeNull();
+  });
+});
 
 describe("consoleView: which screen the list's state leaves up", () => {
   it("the first read in flight is the skeleton", () => {

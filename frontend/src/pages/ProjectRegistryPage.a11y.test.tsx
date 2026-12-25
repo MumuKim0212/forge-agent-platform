@@ -3,22 +3,24 @@
  * ADR 0021 §Amendment 2026-08-30 (focus, names and live regions only): narrowing and turning the
  * registry's list without losing one's place in it. Which rows a query asks for is `projectQuery.test.ts`'s.
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { projectsApi, type ProjectSearch } from "../api/projects";
+import { LIST_POLL_INTERVAL_MS } from "../loading/useLoader";
 import type { ProjectPage } from "../types/api";
 import { ProjectRegistryPage } from "./ProjectRegistryPage";
 
 vi.mock("../api/projects", () => ({ projectsApi: { search: vi.fn() } }));
 
 const NAMES = Array.from({ length: 45 }, (_, n) => `도구 ${n + 1}`);
+let held = NAMES;
 
 /** The backend's answer: the names that hold the text, a page of them. */
 async function answer({ q, limit, offset }: ProjectSearch): Promise<ProjectPage> {
-  const found = NAMES.filter((name) => name.includes(q));
+  const found = held.filter((name) => name.includes(q));
   return {
     items: found.slice(offset, offset + limit).map((name) => ({
       id: name,
@@ -41,8 +43,13 @@ async function answer({ q, limit, offset }: ProjectSearch): Promise<ProjectPage>
 }
 
 beforeEach(() => {
+  held = NAMES;
   vi.stubGlobal("scrollTo", vi.fn());
   vi.mocked(projectsApi.search).mockReset().mockImplementation(answer);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 async function open(address = "/projects") {
@@ -95,6 +102,53 @@ describe("searching", () => {
     await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     await screen.findByRole("table");
     expect(vi.mocked(projectsApi.search).mock.lastCall?.[0].status).toBe("ACTIVE");
+  });
+});
+
+describe("a list that reads itself again", () => {
+  const nextRead = () => act(() => vi.advanceTimersByTimeAsync(LIST_POLL_INTERVAL_MS));
+
+  it("shows a new project and leaves the reader where they were", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open();
+    screen.getByRole("link", { name: "도구 2" }).focus();
+
+    held = ["새 도구", ...NAMES];
+    await nextRead();
+
+    expect(screen.getByRole("link", { name: "새 도구" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "도구 2" })).toHaveFocus();
+    expect(vi.mocked(projectsApi.search).mock.lastCall?.[1]).toMatchObject({ background: true });
+  });
+
+  it("keeps the rows when a read fails, and mentions it without interrupting", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open();
+
+    vi.mocked(projectsApi.search).mockRejectedValueOnce(new Error("down"));
+    await nextRead();
+
+    expect(screen.getByText(/목록을 새로 고치지 못했습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(countLine()).toBe("프로젝트 45개 중 1–20번째");
+
+    await nextRead();
+    expect(screen.queryByText(/목록을 새로 고치지 못했습니다/)).toBeNull();
+  });
+
+  it("does not repeat a failed search, whose rows on hand answer another one", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open();
+    vi.mocked(projectsApi.search).mockRejectedValue(new Error("down"));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "상태" }), "운영중");
+    await screen.findByRole("alert");
+    const asked = vi.mocked(projectsApi.search).mock.calls.length;
+
+    await nextRead();
+
+    expect(projectsApi.search).toHaveBeenCalledTimes(asked);
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });
 

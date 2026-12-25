@@ -5,6 +5,7 @@ standard in-memory SQLite fixtures — no Docker, no network, no key."""
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import event
 
 from app.config import settings
 from app.models.approval import ApprovalDecision, ApprovalStatus
@@ -104,6 +105,39 @@ def test_list_approvals_status_filter(client, db_session, project_row, approver_
     resp = client.get("/api/approvals?status=AUTO_APPROVED", headers=headers)
     assert resp.status_code == 200
     assert len(resp.json()) == 1
+
+
+def test_list_approvals_costs_no_more_queries_when_it_is_longer(client, db_session, seeded_ids, approver_id):
+    """An open console reads the list again every few seconds."""
+
+    def queries_for_a_read() -> int:
+        db_session.expunge_all()
+        seen: list[str] = []
+
+        def note(_conn, _cursor, statement, *_rest) -> None:
+            seen.append(statement)
+
+        event.listen(db_session.get_bind(), "before_cursor_execute", note)
+        try:
+            listed = client.get("/api/approvals", headers={"X-Forge-User-Id": approver_id})
+        finally:
+            event.remove(db_session.get_bind(), "before_cursor_execute", note)
+        assert len(listed.json()) == len(costs) + 1
+        return len(seen)
+
+    costs: list[int] = []
+    for n in range(3):
+        project = Project(
+            name=f"p{n}",
+            owner_id=seeded_ids["user_id"],
+            team_id=seeded_ids["team_id"],
+            template_id=seeded_ids["template_id"],
+        )
+        db_session.add(project)
+        db_session.flush()
+        _make_request(db_session, project, flag_check="secrets_pii")
+        costs.append(queries_for_a_read())
+    assert costs[0] == costs[-1], costs
 
 
 def test_list_approvals_is_refused_to_a_requester_with_and_without_the_status_filter(

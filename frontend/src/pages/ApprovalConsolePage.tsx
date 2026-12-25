@@ -28,9 +28,9 @@ import { changedCountsLine } from "../components/measuredFactsLines";
 import { policyCheckLabels } from "../components/policyCheckDisplay";
 import { previewStartFailureLabel } from "../components/previewStartFailure";
 import { useIdentity } from "../context/IdentityContext";
-import { useLoader, useLoaderOnChange } from "../loading/useLoader";
+import { LIST_POLL_INTERVAL_MS, useLoader, useLoaderOnChange, usePolling } from "../loading/useLoader";
 import type { ApprovalRequest, ApprovalRequestSummary } from "../types/api";
-import { consoleView, decisionRefusalFollowUp, decisionStillChosen } from "./approvalConsoleState";
+import { consoleView, decisionRefusalFollowUp, decisionStillChosen, newsOfOpenRequest } from "./approvalConsoleState";
 import { approvalLoadFailureMessage } from "./approvalMessages";
 import { ApprovalDetailPane } from "./ApprovalDetailPane";
 
@@ -76,10 +76,12 @@ function ApprovalConsole() {
   // The list and the open request are two loads, each newest-wins. A failed list load
   // must not render as the empty-list copy (c5): its message is `loadError`, rendered apart.
   const list = useLoaderOnChange<ApprovalRequestSummary[]>(
-    (signal) => approvalsApi.list(undefined, { signal }),
+    (signal, background) => approvalsApi.list(undefined, { signal, background }),
     [],
     (err) => approvalLoadFailureMessage(err, LIST_LOAD_FAILURE_FALLBACK),
   );
+  // shortcut: reads every request there ever was; page the decided ones when there are thousands.
+  usePolling(true, () => list.reload({ background: true }), LIST_POLL_INTERVAL_MS);
   // `openDetail` is the race: a second click while the first request is out. The loader aborts the
   // first and ignores its answer if it lands anyway, so the last *click* wins, not the last response.
   const detail = useLoader<ApprovalRequest>((err) =>
@@ -109,6 +111,17 @@ function ApprovalConsole() {
   // The request the pane shows as of the last render, for settling `chosenIdRef` when a read fails.
   const shownIdRef = useRef<string | null>(null);
   shownIdRef.current = selected?.id ?? null;
+
+  // The open request follows its row in the list. Only a fresh list has news of it; while a decision of the
+  // approver's own is out the news would be that one, and a read they started is as fresh.
+  useEffect(() => {
+    if (selected === null || acting || detail.loading) return;
+    const news = newsOfOpenRequest(selected, approvals);
+    if (news === null) return;
+    if (news.message !== null) setError(news.message);
+    void detail.run((signal, background) => approvalsApi.get(selected.id, { signal, background }), { background: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.data]);
 
   /** Clears the banner of a previous failure, whichever of the two loads or actions raised it. */
   function clearErrors() {
@@ -203,7 +216,7 @@ function ApprovalConsole() {
   // requester's name. The message of a failed read or decision shows above the columns while no
   // request is open, and in the open request's action bar once one is.
   const selectedRow = selected ? approvals.find((a) => a.id === selected.id) : undefined;
-  const errorMessage = error ?? detail.error;
+  const errorMessage = error ?? (detail.errorIsBackground ? null : detail.error);
   const pending = approvals.filter((a) => isApprovalPending(a.status));
   const decided = approvals.filter((a) => !isApprovalPending(a.status));
 
@@ -218,10 +231,10 @@ function ApprovalConsole() {
       ) : (
         <>
           {/* A failed re-read of a list the console already has: the console stays, with a way to
-              ask again. It is the result of something the approver just did (a decision, a
-              retry), so it is announced. */}
+              ask again. It is announced when it is the result of something the approver just did (a
+              decision, a retry), and not when the console was only keeping up. */}
           {view.staleNotice && (
-            <Alert variant="warning" live className="mb-4">
+            <Alert variant="warning" live={!list.errorIsBackground} className="mb-4">
               {view.staleNotice}{" "}
               <Button variant="secondary" onClick={() => void list.reload({ keepData: true })}>
                 다시 시도
