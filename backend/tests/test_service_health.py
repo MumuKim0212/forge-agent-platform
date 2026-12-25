@@ -453,9 +453,12 @@ def test_the_pass_stops_starting_services_once_its_own_bound_is_spent(factory, m
     deps = [_activate(factory, f"s{i}")[0] for i in range(4)]
     release, on_exec = _hang()
     containers = [FakeContainer(d, on_exec=on_exec) for d in deps]
+    in_flight: dict = {}
     started = time.monotonic()
     try:
-        checked = _run(factory, FakeClient(containers))
+        # The pass's clock counts the hung checks and nothing else. On the real one, a busy CI runner that
+        # lost 0.2 s after the first service ended the pass one service early.
+        checked = _run(factory, FakeClient(containers), in_flight=in_flight, clock=lambda: 0.3 * len(in_flight))
         elapsed = time.monotonic() - started
     finally:
         release.set()
