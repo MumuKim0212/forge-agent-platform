@@ -13,10 +13,25 @@ import {
   tooLongMessage,
 } from "../api/requestLimits";
 import { teamsApi, templatesApi } from "../api/templates";
+import { keep, readKept } from "../browserStorage";
 import { PipelineSteps } from "../components/Pipeline";
 import { Alert, Button, EmptyState, Field, Input, Select, Skeleton, Textarea } from "../components/ui";
+import { useIdentity } from "../context/IdentityContext";
 import { useLoaderOnChange } from "../loading/useLoader";
 import type { Team, Template } from "../types/api";
+import {
+  EMPTY_DRAFT,
+  REQUEST_EXAMPLES,
+  draftFrom,
+  draftKey,
+  draftToKeep,
+  exampleReplacesOwnWords,
+  startedFrom,
+  type RequestDraft,
+  type RequestExample,
+} from "./requestDraft";
+
+const REQUEST_ID = "intake-nl-request";
 
 /**
  * What the submit handler says when `POST /projects` fails.
@@ -74,6 +89,7 @@ export function intakeViewFor(load: {
 
 export function RequestIntakePage() {
   const navigate = useNavigate();
+  const { currentUser } = useIdentity();
   const lists = useLoaderOnChange<{ templates: Template[]; teams: Team[] }>(
     async (signal) => {
       const [templates, teams] = await Promise.all([
@@ -88,16 +104,35 @@ export function RequestIntakePage() {
   const templates: Template[] = lists.data?.templates ?? [];
   const teams: Team[] = lists.data?.teams ?? [];
   const view = intakeViewFor({ loading: lists.loading, error: lists.error, lists: lists.data });
-  const [name, setName] = useState("");
-  const [templateId, setTemplateId] = useState("");
-  const [teamId, setTeamId] = useState("");
-  const [nlRequest, setNlRequest] = useState("");
+  const keptAs = draftKey(currentUser?.id ?? "");
+  const [draft, setDraft] = useState(() => draftFrom(readKept(keptAs)));
+  const [restored, setRestored] = useState(() => draftToKeep(draft) !== null);
+  const { name, templateId, teamId, nlRequest } = draft;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The selects start on their first option; a choice the user made replaces it.
-  const chosenTemplateId = templateId !== "" ? templateId : (templates[0]?.id ?? "");
-  const chosenTeamId = teamId !== "" ? teamId : (teams[0]?.id ?? "");
+  // The selects start on their first option; a choice the user made replaces it, while it is still offered.
+  const chosenTemplateId = templates.some((t) => t.id === templateId) ? templateId : (templates[0]?.id ?? "");
+  const chosenTeamId = teams.some((t) => t.id === teamId) ? teamId : (teams[0]?.id ?? "");
+
+  function write(next: RequestDraft) {
+    setDraft(next);
+    keep(keptAs, draftToKeep(next));
+  }
+
+  function startFrom(example: RequestExample) {
+    if (exampleReplacesOwnWords(draft) && !window.confirm("쓰던 요청 내용을 지우고 예시로 바꾸시겠습니까?")) return;
+    write(startedFrom(example, draft));
+    setRestored(false);
+    document.getElementById(REQUEST_ID)?.focus();
+  }
+
+  function startOver() {
+    if (!window.confirm("쓰던 내용을 지우고 새로 쓰시겠습니까?")) return;
+    write(EMPTY_DRAFT);
+    setRestored(false);
+    document.getElementById(REQUEST_ID)?.focus();
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -106,6 +141,7 @@ export function RequestIntakePage() {
     setSubmitting(true);
     try {
       const project = await projectsApi.create({ name, template_id: chosenTemplateId, team_id: chosenTeamId, nl_request: nlRequest });
+      keep(keptAs, null);
       navigate(`/projects/${project.id}`);
     } catch (err) {
       setError(requestIntakeFailureMessage(err, "요청 제출에 실패했습니다."));
@@ -142,9 +178,29 @@ export function RequestIntakePage() {
       {view === "form" && (
         <div className="grid items-start gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <form onSubmit={handleSubmit}>
+            {restored && (
+              <Alert variant="info" className="mb-6">
+                지난번에 쓰던 내용을 불러왔습니다.{" "}
+                <Button variant="secondary" size="sm" onClick={startOver}>
+                  새로 쓰기
+                </Button>
+              </Alert>
+            )}
+            <div role="group" aria-labelledby="intake-examples" className="mb-5">
+              <p id="intake-examples" className="mb-2 text-sm text-slate-600 dark:text-slate-300">
+                업무별 예시를 골라 우리 팀에 맞게 고쳐 쓸 수 있습니다.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {REQUEST_EXAMPLES.map((example) => (
+                  <Button key={example.task} variant="secondary" size="sm" onClick={() => startFrom(example)}>
+                    {example.task}
+                  </Button>
+                ))}
+              </div>
+            </div>
             <Field
               label="요청 내용"
-              htmlFor="intake-nl-request"
+              htmlFor={REQUEST_ID}
               hint={lengthHint(nlRequest, NL_REQUEST_MAX_CHARS)}
               error={lengthError(nlRequest, NL_REQUEST_MAX_CHARS)}
               errorNotice={lengthNotice("요청 내용")}
@@ -152,9 +208,9 @@ export function RequestIntakePage() {
               className="mb-6"
             >
               <Textarea
-                id="intake-nl-request"
+                id={REQUEST_ID}
                 value={nlRequest}
-                onChange={(e) => setNlRequest(e.target.value)}
+                onChange={(e) => write({ ...draft, nlRequest: e.target.value })}
                 invalid={lengthError(nlRequest, NL_REQUEST_MAX_CHARS) !== undefined}
                 required
                 rows={8}
@@ -173,14 +229,14 @@ export function RequestIntakePage() {
               <Input
                 id="intake-name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => write({ ...draft, name: e.target.value })}
                 invalid={lengthError(name, PROJECT_NAME_MAX_CHARS) !== undefined}
                 required
               />
             </Field>
             <div className="grid gap-x-4 sm:grid-cols-2">
               <Field label="템플릿" htmlFor="intake-template" required>
-                <Select id="intake-template" value={chosenTemplateId} onChange={(e) => setTemplateId(e.target.value)} required>
+                <Select id="intake-template" value={chosenTemplateId} onChange={(e) => write({ ...draft, templateId: e.target.value })} required>
                   {templates.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -189,7 +245,7 @@ export function RequestIntakePage() {
                 </Select>
               </Field>
               <Field label="팀" htmlFor="intake-team" required>
-                <Select id="intake-team" value={chosenTeamId} onChange={(e) => setTeamId(e.target.value)} required>
+                <Select id="intake-team" value={chosenTeamId} onChange={(e) => write({ ...draft, teamId: e.target.value })} required>
                   {teams.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -203,14 +259,12 @@ export function RequestIntakePage() {
                 {error}
               </Alert>
             )}
-            <Button
-              type="submit"
-              busy={submitting}
-              disabled={isIntakeSubmitBlocked(name, nlRequest)}
-              className="mt-2"
-            >
-              {submitting ? "제출 중..." : "요청 제출"}
-            </Button>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Button type="submit" busy={submitting} disabled={isIntakeSubmitBlocked(name, nlRequest)}>
+                {submitting ? "제출 중..." : "요청 제출"}
+              </Button>
+              <p className="text-[13px] text-slate-500 dark:text-slate-400">쓰는 동안 이 브라우저에 자동으로 저장됩니다.</p>
+            </div>
           </form>
           <section aria-labelledby="intake-steps">
             <h2 id="intake-steps" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
